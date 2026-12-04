@@ -208,9 +208,9 @@ class StockMovement(Base):
 
     Provisional limitation:
         ``actor_id`` is a mandatory positive integer identifying the responsible
-        professional without a foreign key because the ``users`` table does not
-        exist yet. Referential integrity with ``users`` must be added before
-        deployment.
+        professional. Although the ``users`` table already exists, ``actor_id``
+        remains without a foreign key until the planned integration phase
+        (migrations, fixture adaptation, authentication, and authorization).
     """
 
     __tablename__ = "stock_movements"
@@ -328,4 +328,72 @@ class StockMovementItem(Base):
 
     movement: Mapped["StockMovement"] = relationship(back_populates="items")
     lot: Mapped["Lot"] = relationship()
+
+
+class UserRole(StrEnum):
+    """Access profile identifiers for future authentication and authorization.
+
+    This enumeration defines stable textual role names only and does not
+    constitute an authorization mechanism by itself.
+    """
+
+    TECHNICAL_ADMIN = "TECHNICAL_ADMIN"
+    NURSING_COORDINATOR = "NURSING_COORDINATOR"
+    NURSING_TECHNICIAN = "NURSING_TECHNICIAN"
+    READ_ONLY = "READ_ONLY"
+
+
+class User(Base):
+    """Persistent user account infrastructure (without authentication yet).
+
+    ``password_hash`` is strictly a storage column for future Argon2id hashes;
+    this model does not hash, verify, or normalize credentials, and no default
+    or administrative users are provisioned automatically.
+    ``created_at`` follows the UTC timestamp convention.
+    """
+
+    __tablename__ = "users"
+    __table_args__ = (
+        UniqueConstraint("username", name="uq_users_username"),
+        CheckConstraint(
+            "typeof(username) = 'text' "
+            "AND instr(username, char(0)) = 0 "
+            "AND length(username) BETWEEN 3 AND 64 "
+            "AND username NOT GLOB '*[^a-z0-9._-]*'",
+            name="users_username_canonical_format",
+        ),
+        CheckConstraint(
+            "typeof(display_name) = 'text' "
+            "AND instr(display_name, char(0)) = 0 "
+            "AND length(trim(display_name, "
+            "char(9) || char(10) || char(11) || char(12) || char(13) || char(32))) > 0 "
+            "AND length(display_name) <= 150",
+            name="users_display_name_valid",
+        ),
+        CheckConstraint(
+            "typeof(password_hash) = 'text' "
+            "AND instr(password_hash, char(0)) = 0 "
+            "AND length(trim(password_hash, "
+            "char(9) || char(10) || char(11) || char(12) || char(13) || char(32))) > 0",
+            name="users_password_hash_not_empty",
+        ),
+        CheckConstraint(
+            "role IN ('TECHNICAL_ADMIN', 'NURSING_COORDINATOR', "
+            "'NURSING_TECHNICIAN', 'READ_ONLY')",
+            name="users_role_valid",
+        ),
+        CheckConstraint(
+            "typeof(active) = 'integer' AND active IN (0, 1)",
+            name="users_active_boolean",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    username: Mapped[str] = mapped_column(String(64), nullable=False)
+    display_name: Mapped[str] = mapped_column(String(150), nullable=False)
+    password_hash: Mapped[str] = mapped_column(String(512), nullable=False)
+    role: Mapped[str] = mapped_column(String(32), nullable=False)
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
 
