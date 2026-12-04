@@ -397,3 +397,49 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
+class AuditEventType(StrEnum):
+    """Allowed audit event types for stock ledger operations."""
+
+    STOCK_MOVEMENT_REGISTERED = "STOCK_MOVEMENT_REGISTERED"
+    STOCK_MOVEMENT_REVERSED = "STOCK_MOVEMENT_REVERSED"
+
+
+class AuditEvent(Base):
+    """Transactional audit event linked 1:1 to a StockMovement.
+
+    ``actor_id`` remains a provisional positive integer without a foreign key to
+    ``users.id`` until authentication and authorization are integrated.
+    ``occurred_at`` follows the UTC timestamp convention.
+    """
+
+    __tablename__ = "audit_events"
+    __table_args__ = (
+        UniqueConstraint("movement_id", name="uq_audit_events_movement_id"),
+        CheckConstraint(
+            "event_type IN ('STOCK_MOVEMENT_REGISTERED', 'STOCK_MOVEMENT_REVERSED')",
+            name="audit_events_event_type_valid",
+        ),
+        CheckConstraint(
+            "typeof(actor_id) = 'integer' AND actor_id > 0",
+            name="audit_events_actor_id_pos_int",
+        ),
+        Index("ix_audit_events_occurred_at", "occurred_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    event_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    actor_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    movement_id: Mapped[int] = mapped_column(
+        ForeignKey(
+            "stock_movements.id",
+            ondelete="RESTRICT",
+            name="fk_audit_events_movement_id",
+        ),
+        nullable=False,
+    )
+
+    movement: Mapped["StockMovement"] = relationship()
+
+
+

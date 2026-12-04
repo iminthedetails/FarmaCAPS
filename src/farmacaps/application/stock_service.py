@@ -26,6 +26,8 @@ from sqlalchemy.orm import Session, selectinload
 
 from farmacaps.infrastructure.database import SQLITE_BEGIN_IMMEDIATE_OPTION
 from farmacaps.infrastructure.models import (
+    AuditEvent,
+    AuditEventType,
     ExpiryStatus,
     Lot,
     MovementType,
@@ -109,6 +111,10 @@ class InvalidReversalError(StockServiceError):
 
 class DatabaseLockedError(StockServiceError):
     """Raised when SQLite cannot acquire a lock within the configured busy timeout."""
+
+
+class AuditIntegrityError(StockServiceError):
+    """Raised when the audit event for an existing movement is missing or inconsistent."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -259,6 +265,11 @@ class StockService:
                     reversal_of_id=None,
                     expected_items=requested_items,
                 ):
+                    self._verify_movement_audit_event(
+                        session=session,
+                        movement=existing,
+                        expected_event_type=AuditEventType.STOCK_MOVEMENT_REGISTERED,
+                    )
                     return existing.id
                 raise IdempotencyConflictError(
                     f"Chave de operação '{request.operation_key}' já utilizada com conteúdo "
@@ -285,11 +296,12 @@ class StockService:
                         f"Saldo projetado excede o limite inteiro do SQLite no lote {item.lot_id}."
                     )
 
+            recorded_at = self._current_utc_timestamp()
             movement = StockMovement(
                 operation_key=request.operation_key,
                 movement_type=movement_type.value,
                 actor_id=request.actor_id,
-                created_at=self._current_utc_timestamp(),
+                created_at=recorded_at,
                 reason=request.reason,
                 document_reference=request.document_reference,
                 reversal_of_id=None,
@@ -305,6 +317,16 @@ class StockService:
                         quantity_delta=item.quantity_delta,
                     )
                 )
+            session.flush()
+
+            session.add(
+                AuditEvent(
+                    event_type=AuditEventType.STOCK_MOVEMENT_REGISTERED.value,
+                    actor_id=movement.actor_id,
+                    occurred_at=recorded_at,
+                    movement_id=movement.id,
+                )
+            )
             session.flush()
             movement_id = movement.id
 
@@ -324,6 +346,11 @@ class StockService:
                     and existing.reason == request.reason
                     and existing.document_reference is None
                 ):
+                    self._verify_movement_audit_event(
+                        session=session,
+                        movement=existing,
+                        expected_event_type=AuditEventType.STOCK_MOVEMENT_REVERSED,
+                    )
                     return existing.id
                 raise IdempotencyConflictError(
                     f"Chave de operação '{request.operation_key}' já utilizada com conteúdo "
@@ -380,11 +407,12 @@ class StockService:
                         f"Estorno excederia o limite inteiro do SQLite no lote {lot_id}."
                     )
 
+            recorded_at = self._current_utc_timestamp()
             reversal = StockMovement(
                 operation_key=request.operation_key,
                 movement_type=MovementType.REVERSAL.value,
                 actor_id=request.actor_id,
-                created_at=self._current_utc_timestamp(),
+                created_at=recorded_at,
                 reason=request.reason,
                 document_reference=None,
                 reversal_of_id=original.id,
@@ -401,9 +429,64 @@ class StockService:
                     )
                 )
             session.flush()
+
+            session.add(
+                AuditEvent(
+                    event_type=AuditEventType.STOCK_MOVEMENT_REVERSED.value,
+                    actor_id=reversal.actor_id,
+                    occurred_at=recorded_at,
+                    movement_id=reversal.id,
+                )
+            )
+            session.flush()
             reversal_id = reversal.id
 
         return reversal_id
+
+    @staticmethod
+    def _normalize_utc(value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            return value.replace(tzinfo=UTC)
+        return value.astimezone(UTC)
+
+    @classmethod
+    def _verify_movement_audit_event(
+        cls,
+        *,
+        session: Session,
+        movement: StockMovement,
+        expected_event_type: AuditEventType,
+    ) -> None:
+        try:
+            audit_event = session.scalar(
+                select(AuditEvent).where(AuditEvent.movement_id == movement.id)
+            )
+        except (ValueError, TypeError) as exc:
+            raise AuditIntegrityError(
+                f"Evento de auditoria com dados inválidos para a movimentação {movement.id}."
+            ) from exc
+
+        if audit_event is None:
+            raise AuditIntegrityError(
+                f"Evento de auditoria ausente para a movimentação {movement.id}."
+            )
+
+        try:
+            audit_occurred_at = cls._normalize_utc(audit_event.occurred_at)
+            movement_created_at = cls._normalize_utc(movement.created_at)
+        except (ValueError, TypeError) as exc:
+            raise AuditIntegrityError(
+                f"Timestamp de auditoria inválido para a movimentação {movement.id}."
+            ) from exc
+
+        if (
+            audit_event.event_type != expected_event_type.value
+            or audit_event.actor_id != movement.actor_id
+            or audit_occurred_at != movement_created_at
+        ):
+            raise AuditIntegrityError(
+                f"Evento de auditoria inconsistente para a movimentação {movement.id}."
+            )
 
     @staticmethod
     def _snapshot_items(items: Sequence[MovementItemInput]) -> tuple[MovementItemInput, ...]:
