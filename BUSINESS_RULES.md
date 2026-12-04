@@ -1,12 +1,13 @@
+[BUSINESS_RULES.md](https://github.com/user-attachments/files/35842360/BUSINESS_RULES.md)
 # Regras de negócio — fonte de invariantes
 
 | ID | Regra |
 |---|---|
 | RN01 | Produto é definido por apresentação/concentração/unidade, não só nome. Lote pertence a um produto e possui identificador próprio; não deduplicar só pelo nome ou validade. |
-| RN02 | Quantidade base é inteira e positiva por linha; sinal deriva do evento/estado. Cada produto tem uma unidade base imutável após movimentação, salvo migração autorizada com histórico. Conversões inteiras positivas e registradas no evento. |
+| RN02 | Quantidade base é inteira; o ledger registra delta assinado não nulo, positivo para entrada e negativo para saída; estorno inverte o delta. Cada produto tem uma unidade base imutável após movimentação, salvo migração autorizada com histórico. Conversões inteiras positivas e registradas no evento. |
 | RN03 | Saldo por lote e estado nunca negativo. Saldo físico = soma dos estados físicos; saldo disponível exclui vencidos, quarentena e validade desconhecida quando obrigatória. Não contar frasco aberto como reserva. |
 | RN04 | Para produto com validade obrigatória, lote sem data confirmada não pode ser consumido. Produto sem controle aplicável precisa de configuração aprovada, não inferida de célula vazia. |
-| RN05 | Data de vencimento civil: proposta de validade até o fim da data informada, vencido quando hoje > data efetiva; confirmar protocolo e casos de mês/ano com responsável. Não inventar dia de vencimento. |
+| RN05 | Data de vencimento civil da unidade (`America/Sao_Paulo`): proposta de validade até o fim da data informada, vencido quando hoje > data efetiva; confirmar protocolo e casos de mês/ano com responsável. Não inventar dia de vencimento. |
 | RN06 | Validade efetiva de embalagem aberta é o menor prazo aplicável entre validade original e após abertura segundo instruções aprovadas; prazo desconhecido quando exigido bloqueia disponibilidade. |
 | RN07 | Sugestão PVPS (primeiro que vence, primeiro que sai) apenas entre lotes elegíveis. Ordenar por validade efetiva, recebimento e ID; data não aplicável por ordem de recebimento. Operador confirma lote físico; divergência da sugestão exige motivo. |
 | RN08 | Eventos confirmados não são editados/apagados. Estorno integral único por operação, com motivo, referência e autor autorizado; se inversão causar saldo negativo, rejeitar e encaminhar a ajuste/inventário. Estorno de entrada não deve remover evento histórico. |
@@ -25,3 +26,6 @@
 
 ## Pendências para homologação
 Unidade base por produto; manejo de materiais sem data de validade; prazo de uso após abertura; estoque domiciliar compartilhado ou separado; procedimentos de descarte e controlados; limiares por produto e tempo de reposição. Regras propostas não substituem protocolos da unidade.
+
+## Estado no checkpoint 02C.4
+As regras acima são requisitos do produto, não afirmações de implementação completa. O serviço atual valida saldo físico por lote, sinais, validade para consumo/descarte, estorno integral, atomicidade e idempotência. Estados físicos, FEFO, inventário, reposição, conversões nos lançamentos, autenticação, auditoria e imutabilidade cadastral continuam pendentes. RN02/RN08 exigem proteção adicional contra alterações do cadastro e histórico; FC-004 permanece aberto.
