@@ -1,52 +1,65 @@
-# Modelo lógico preliminar — SQLite
+[DATABASE.md](https://github.com/user-attachments/files/35842332/DATABASE.md)
+# Banco de dados — estado no checkpoint 02C.4 e evolução prevista
 
-IDs internos inteiros ou UUID conforme ADR de implementação; usar FK explícitas, NOT NULL quando aplicável, CHECK para quantidades/estados, UNIQUE para chaves de negócio revisadas. Datas civis ISO `YYYY-MM-DD`; timestamps UTC com conversão local na UI. Nomes de tabelas em inglês, interface em português. Sem tabela de pacientes.
+Referência: `src/farmacaps/infrastructure/models.py`, `database.py` e `src/farmacaps/application/stock_service.py`. Esta documentação não autoriza execução nem substitui migrations. Não existem tabelas de pacientes.
 
-| Tabela | Campos centrais (além de PK) |
-|---|---|
-| users | username UNIQUE, display_name, password_hash, role, active, created_at |
-| products | name, strength, presentation, category, base_unit, expiry_required, controlled_flag, min_stock nullable, target_stock nullable, active, location |
-| conversions | product_id, package_label, units_per_package > 0, active |
-| lots | product_id, lot_code, manufacturer, expiry_date nullable, expiry_status, received_at; fabricante/lote/validade confirmados ou pendência |
-| opened_packages | lot_id, opened_at, opened_expiry nullable, expiry_rule_reference, location; identidade por embalagem |
-| operations | request_key UNIQUE, request_fingerprint, type, reason_code, reason_note, actor_id, recorded_at, reversal_of UNIQUE nullable, source_ref |
-| stock_entries | operation_id, lot_id, bucket, opened_package_id nullable, delta integer ≠ 0, original_quantity/conversion snapshot quando aplicável |
-| stock_balances | lot_id, bucket, package_scope; quantity >=0; chave única por dimensão (usar chave não nula consistente para reserva) |
-| inventory_sessions | status, started_by, approved_by, timestamps |
-| inventory_lines | session_id, lot_id, bucket/package_scope, expected_qty, counted_qty, observed_version, adjustment_operation_id |
-| replenishments | status, created_by, sent_at, closed_at, reference, cancellation_reason |
-| replenishment_items | request_id, product_id, requested_qty >0 |
-| receipts | replenishment_item_id, stock_entry_id UNIQUE, received_qty >0 |
-| alerts | condition_key, cycle, kind, subject_id, severity, opened_at, last_seen_at, acknowledged_at/by, resolved_at |
-| audit_events | event_type, actor_id nullable (sistema), timestamp, subject_type/id, correlation_id, safe_details |
-| import_batches | source_sha256, parser_version, status, operator_id, created_at, committed_at |
-| import_rows | batch_id, sheet_name, source_cell, raw_name, raw_expiry, review_status, resolved_product_id/lot_id nullable |
-| settings | key UNIQUE, value, changed_by, changed_at |
-| backup_runs | started_at, completed_at, status, verification_status, destination_alias, safe_error |
+## Esquema implementado
 
-## Relacionamentos
+Todas as cinco tabelas usam a mesma `Base` declarativa, IDs internos inteiros e nomes em inglês. As FKs existentes usam `ON DELETE RESTRICT`. Categorias e unidades são atributos textuais dos produtos, não tabelas independentes.
+
+| Tabela | Campos além da PK | Restrições centrais |
+|---|---|---|
+| products | name, strength, presentation, category, base_unit, expiry_required, controlled_flag, min_stock, target_stock, active, location | Nome/categoria/unidade não vazios; mínimo e alvo opcionais, inteiros não negativos; alvo >= mínimo quando ambos definidos |
+| conversions | product_id, package_label, units_per_package, active | FK produto; fator inteiro positivo; UNIQUE(product_id, package_label) |
+| lots | product_id, lot_code, manufacturer, expiry_date, expiry_status, received_at | FK produto; estado CONFIRMED exige data; UNKNOWN e NOT_APPLICABLE exigem data nula; índice produto/validade; unicidade parcial produto/lote/fabricante quando código e fabricante não nulos |
+| stock_movements | operation_key, movement_type, actor_id, created_at, reason, document_reference, reversal_of_id | Chave de operação única; tipo controlado; ator inteiro positivo (ainda sem FK); justificativa obrigatória para ajustes, perdas, avarias, descarte por validade e estorno; referência de estorno exclusiva e única, sem autorreferência |
+| stock_movement_items | movement_id, lot_id, quantity_delta | FKs movimento e lote; delta inteiro não zero; UNIQUE(movement_id, lot_id); índice por lote |
+
 ```mermaid
 erDiagram
     PRODUCTS ||--o{ LOTS : contains
     PRODUCTS ||--o{ CONVERSIONS : permits
-    LOTS ||--o{ OPENED_PACKAGES : has
-    USERS ||--o{ OPERATIONS : records
-    OPERATIONS ||--|{ STOCK_ENTRIES : contains
-    LOTS ||--o{ STOCK_ENTRIES : affects
-    LOTS ||--o{ STOCK_BALANCES : projects
-    REPLENISHMENTS ||--|{ REPLENISHMENT_ITEMS : requests
-    PRODUCTS ||--o{ REPLENISHMENT_ITEMS : requested
-    REPLENISHMENT_ITEMS ||--o{ RECEIPTS : fulfilled
-    STOCK_ENTRIES ||--o| RECEIPTS : links
-    INVENTORY_SESSIONS ||--o{ INVENTORY_LINES : counts
-    IMPORT_BATCHES ||--o{ IMPORT_ROWS : stages
+    STOCK_MOVEMENTS ||--o{ STOCK_MOVEMENT_ITEMS : contains
+    LOTS ||--o{ STOCK_MOVEMENT_ITEMS : affects
+    STOCK_MOVEMENTS o|--o| STOCK_MOVEMENTS : reverses
 ```
 
-## Consistência
-Ledger (`operations` + `stock_entries`) é a fonte de verdade. Projeção de saldos atualizada na mesma transação, reconciliável pela soma dos deltas. Estados físicos sugeridos: `SEALED`, `OPEN`, `QUARANTINE`, `AVAILABLE` para unidades não sujeitas a abertura. Vencimento é condição derivada, não movimento nem novo estado físico. Embalagem aberta tem ID individual e saldo máximo 1; transferência gera −1 na reserva e +1 em uso. Modelar quarentena preservando identidade e origem. Não permitir combinação inválida de estado/embalagem. Definir política de lotes sem código antes de implementar; não criar lote fictício operacional.
+O banco permite cabeçalho sem itens; o serviço exige pelo menos um item. O diagrama representa cardinalidades físicas, não todas as invariantes de aplicação.
 
-`BEGIN IMMEDIATE` (ou mecanismo equivalente comprovado) antes de consultar saldo em operação de escrita; UPDATE condicional com quantidade suficiente, CHECK e rollback completo em falha. Ativar FK em toda conexão antes de transação. Definir busy timeout e tratamento de bloqueio; não repetir mutação sem chave idempotente. Projeção e auditoria transacionais. Usar migrations Alembic e testes de upgrade; não usar `create_all` como upgrade de produção.
+## Ledger e transações implementados
 
-Índices iniciais: lotes por produto/validade; operações por data/tipo/autor; entradas por lote/operação; alertas ativos; itens de reposição por produto. Medir antes de otimizar.
+- Fonte de verdade: `stock_movements` + `stock_movement_items`. Não existem `operations`, `stock_entries` ou `stock_balances`. Nenhum saldo materializado ou campo de saldo editável.
+- Saldo físico por lote: soma dos deltas assinados, incluindo lançamentos de estorno. Agregação em Python com inteiros de precisão arbitrária, evitando overflow intermediário do SUM do SQLite. O saldo projetado deve ficar entre zero e 2**63 - 1. Quantidades são inteiras não nulas e reversíveis (exclui -2**63); IDs são inteiros positivos representáveis. Avaliar desempenho antes de otimizar.
+- `create_database_engine`: SQLite em arquivo local, FK ON e busy_timeout de 5000 ms por conexão física; isolamento explícito do driver, evento begin usa BEGIN ou BEGIN IMMEDIATE conforme opção de execução. WAL não habilitado pelo código.
+- `StockService`: `get_lot_balance`, `register_movement`, `reverse_movement`. Escritas reservam o bloqueio antes da consulta de idempotência e saldo; validação e persistência na mesma transação. Bloqueios tratados com `DatabaseLockedError`; falhas revertem a operação. Confirmação só após commit.
+- Chave `operation_key` fornecida pelo chamador. Repetição semanticamente igual retorna ID original, independentemente da ordem dos itens e de mudanças posteriores no saldo/validade; conteúdo diferente é rejeitado. Snapshot imutável dos itens protege a validação e persistência contra alterações da lista de origem.
+- Entradas positivas; saídas negativas; estornos integrais únicos, gerados pelo serviço com os deltas inversos e referência à operação original. Não estornar outro estorno. A API comum não aceita REVERSAL.
+- Datas de validade são civis, sem fuso na coluna; a data da unidade é calculada com `America/Sao_Paulo` (zoneinfo/tzdata). Timestamps seguem convenção UTC; SQLite não preserva automaticamente offsets. Validade inclusiva ainda depende de homologação.
+- Consumo interno e dispensação consolidada exigem produto ativo, código de lote, validade conhecida e compatível com a exigência do produto, saldo suficiente e lote não vencido. Descarte por vencimento exige data confirmada anterior à data civil atual. Estoque físico não equivale a disponibilidade clínica; abertura/quarentena ainda não implementadas.
 
-Especificação não é DDL final. Na Fase 02, detalhar unicidades de lote, estados, nulabilidade, constraints de tipo SQLite, triggers de imutabilidade e invariantes entre tabelas, mais reconciliação, migration e testes. FK de histórico usa RESTRICT, sem cascata destrutiva. Não usar exclusão física de cadastros referenciados.
+Tipos positivos: INITIAL_INVENTORY, RECEIPT, TRANSFER_IN, RETURN_IN, ADJUSTMENT_IN. Negativos: INTERNAL_CONSUMPTION, CONSOLIDATED_DISPENSING, TRANSFER_OUT, RETURN_OUT, LOSS, DAMAGE, EXPIRY_DISPOSAL, ADJUSTMENT_OUT. REVERSAL segue fluxo próprio.
+
+## Garantias pendentes e decisões futuras
+
+- FC-004: impedir alterações da unidade base após histórico e reassociação de lote a outro produto. Validar na gestão cadastral e proteger invariantes na persistência. Movimentações confirmadas não devem ser editadas/apagadas; ainda não existem triggers de imutabilidade. Acesso direto ao banco é risco residual.
+- `actor_id` obrigatório, porém sem FK ou autenticação real. Criar usuários e vínculo referencial antes do uso real; autorização e auditoria transacional ainda pendentes.
+- Proteger significado histórico de conversões quando houver conversão na entrada; registrar fator/quantidade original conforme RN02. Hoje os itens contêm apenas quantidade na unidade base.
+- Estados físicos e controle de abertura exigem projeto próprio: separar reserva, aberto, quarentena e elegível. Não criar tabela de saldo por padrão. O ledger atual tem uma linha por lote por movimento; transferência interna entre estados exige revisão explícita do esquema e dos testes. Não adaptar silenciosamente o modelo existente.
+- Migrações Alembic ainda ausentes. `Base.metadata.create_all` é empregado em testes, não como método de atualização em produção. Testar upgrades, constraints, recuperação e Windows antes de implantação.
+
+## Entidades planejadas (não implementadas, nomes e campos provisórios)
+
+| Entidade | Finalidade / campos previstos |
+|---|---|
+| users | username único, display_name, password_hash, role, active, created_at |
+| opened_packages | lot_id, abertura, prazo efetivo, referência da regra, localização |
+| inventory_sessions / inventory_lines | autor, aprovação, estado, timestamps, lote/estado, quantidade esperada/contada, controle de concorrência, ajuste associado |
+| replenishments / replenishment_items | estado, autor, encaminhamento, encerramento, referência, cancelamento, produto e quantidade solicitada |
+| receipts | item solicitado, vínculo com movimentação/item do ledger, quantidade recebida; cardinalidade a definir |
+| alerts | condition_key, ciclo, tipo, entidade, severidade, abertura, última observação, ciência e resolução |
+| audit_events | tipo, ator quando aplicável, instante, entidade, correlação e detalhes seguros |
+| import_batches / import_rows | origem, hash, versão do parser, conferência e resolução por linha |
+| settings | chave, valor, autor e instante da mudança |
+| backup_runs | início/fim, resultado, verificação, destino autorizado e erro seguro |
+
+Antes de implementar cada entidade, definir tipos, estados, FKs, constraints, integração transacional, permissões e testes. Os nomes acima são referências de planejamento, não DDL autorizado. Nenhuma tabela de pacientes ou receitas.
