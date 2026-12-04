@@ -52,7 +52,7 @@ def test_initial_migration_matches_metadata(tmp_path: Path) -> None:
     migrated = tmp_path / "banco migrado.sqlite3"
     reference = tmp_path / "reference.sqlite3"
     config = _config(migrated)
-    command.upgrade(config, "head")
+    command.upgrade(config, REVISION)
     engine = create_database_engine(migrated)
     reference_engine = create_database_engine(reference)
     try:
@@ -65,7 +65,6 @@ def test_initial_migration_matches_metadata(tmp_path: Path) -> None:
             assert conn.exec_driver_sql("PRAGMA foreign_key_check").all() == []
             assert conn.exec_driver_sql("PRAGMA integrity_check").scalar_one() == "ok"
             assert conn.exec_driver_sql("PRAGMA foreign_keys").scalar_one() == 1
-        command.check(config)
     finally:
         engine.dispose()
         reference_engine.dispose()
@@ -74,7 +73,7 @@ def test_initial_migration_matches_metadata(tmp_path: Path) -> None:
 def test_upgrade_head_again_preserves_data_and_downgrade_is_refused(tmp_path: Path) -> None:
     path = tmp_path / "stock.sqlite3"
     config = _config(path)
-    command.upgrade(config, "head")
+    command.upgrade(config, REVISION)
     engine = create_database_engine(path)
     try:
         with engine.begin() as conn:
@@ -82,7 +81,7 @@ def test_upgrade_head_again_preserves_data_and_downgrade_is_refused(tmp_path: Pa
                 "INSERT INTO products (name, category, base_unit, expiry_required, controlled_flag) "
                 "VALUES ('Synthetic', 'test', 'unit', 0, 0)"
             ))
-        command.upgrade(config, "head")
+        command.upgrade(config, REVISION)
         with pytest.raises(RuntimeError, match="Downgrade destrutivo"):
             command.downgrade(config, "base")
         with engine.connect() as conn:
@@ -106,7 +105,7 @@ def test_unversioned_nonempty_database_is_not_modified(
                 conn.exec_driver_sql("CREATE TABLE alembic_version (version_num VARCHAR(32))")
         tables_before = inspect(engine).get_table_names()
         with pytest.raises(RuntimeError, match="Banco não vazio sem revisão"):
-            command.upgrade(_config(path), "head")
+            command.upgrade(_config(path), REVISION)
         assert inspect(engine).get_table_names() == tables_before
         with engine.connect() as conn:
             assert conn.exec_driver_sql("SELECT value FROM legacy").scalar_one() == "preserve"
@@ -116,7 +115,7 @@ def test_unversioned_nonempty_database_is_not_modified(
 
 def test_explicit_database_path_required() -> None:
     with pytest.raises(RuntimeError, match="db_path"):
-        command.upgrade(_config(None), "head")
+        command.upgrade(_config(None), REVISION)
 
 
 def test_initial_migration_rolls_back_ddl_and_version_on_failure(tmp_path: Path) -> None:
@@ -131,14 +130,14 @@ def test_initial_migration_rolls_back_ddl_and_version_on_failure(tmp_path: Path)
     event.listen(Engine, "before_cursor_execute", fail_after_some_ddl)
     try:
         with pytest.raises(RuntimeError, match="injected migration failure"):
-            command.upgrade(_config(path), "head")
+            command.upgrade(_config(path), REVISION)
     finally:
         event.remove(Engine, "before_cursor_execute", fail_after_some_ddl)
     assert len(observed) == 1
     engine = create_database_engine(path)
     try:
         assert inspect(engine).get_table_names() == []
-        command.upgrade(_config(path), "head")
+        command.upgrade(_config(path), REVISION)
         assert set(inspect(engine).get_table_names()) == set(Base.metadata.tables) | {"alembic_version"}
     finally:
         engine.dispose()
@@ -146,7 +145,7 @@ def test_initial_migration_rolls_back_ddl_and_version_on_failure(tmp_path: Path)
 
 def test_migrated_database_enforces_foreign_keys_and_checks(tmp_path: Path) -> None:
     path = tmp_path / "constraints.sqlite3"
-    command.upgrade(_config(path), "head")
+    command.upgrade(_config(path), REVISION)
     engine = create_database_engine(path)
     try:
         with pytest.raises(IntegrityError), engine.begin() as conn:

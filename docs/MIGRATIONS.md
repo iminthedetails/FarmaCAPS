@@ -1,4 +1,4 @@
-# Migrações — Fase 02E.1
+# Migrações — Fase 02E.2
 
 A revisão `0001_initial_schema` congela o esquema das 12 tabelas de aplicação do checkpoint 02D.5. O Alembic cria também `alembic_version`. O arquivo de revisão contém DDL explícito e não importa os modelos atuais; revisões futuras devem acrescentar novas migrações, não reescrever esta.
 
@@ -31,4 +31,20 @@ O novo `test_migrations.py` testa esquema refletido (incluindo CHECK, FK, UNIQUE
 
 ## Próximas etapas
 
-Triggers de imutabilidade e de proteção de revisões (FC-004), vínculo referencial de operadores, autorização, normalização temporal de usuários (FC-011), backups/restauração e empacotamento Windows ainda pendentes. Não usar em produção antes da homologação. Dependências continuam com intervalos de versão, não lockfile (FC-006).
+Vínculo referencial de operadores, autorização, normalização temporal de usuários (FC-011), backups/restauração e empacotamento Windows ainda pendentes. Não usar em produção antes da homologação. Dependências continuam com intervalos de versão, não lockfile (FC-006).
+
+
+## Revisão 0002_history_guards
+
+A segunda revisão acrescenta triggers SQLite sem reescrever a revisão inicial, alterar as tabelas ou importar os modelos atuais. Aplicar `upgrade head` em banco vazio ou em banco de desenvolvimento íntegro na revisão 0001. Antes de atualizar banco operacional, exigir backup verificável e validação de integridade dos dados; a revisão não faz saneamento retrospectivo. O downgrade das proteções é recusado.
+
+Proteções:
+
+- Ledger e eventos de auditoria são append-only: UPDATE, DELETE e inserções conflitantes que poderiam substituir registros existentes são recusados. Após o evento de auditoria, novos itens não podem ser anexados à movimentação. A inserção do evento verifica ator, timestamp textual persistido, tipo e existência de itens.
+- Produtos e lotes não podem ser excluídos nem substituídos. A unidade básica fica imutável com qualquer histórico ou conversão cadastrada; associação do lote fica imutável com histórico. Antes disso, a mudança exige incremento exato da revisão. Atualizações operacionais continuam permitidas sem alterar a revisão. Os demais campos de identidade ficam congelados até política de correção auditada. Conversões não podem ser excluídas ou ter seu fator, identidade ou associação alterados.
+- Inventários encerrados não podem ser editados; snapshots de abertura e linhas não podem ser apagados ou substituídos. Solicitações de reposição preservam linhas, recebimentos, identidade de abertura e transições já realizadas. A associação de um recebimento verifica o tipo de movimento, o produto, as revisões, a existência de auditoria e a condição de não estornado no momento do vínculo.
+- A colisão com chaves existentes é bloqueada antes de INSERT, inclusive quando o comando usa OR REPLACE; a proteção não depende de recursive_triggers. Isso também recusa INSERT OR IGNORE/UPSERT conflitante nas tabelas protegidas: a aplicação utiliza idempotência explícita, não esses atalhos.
+
+Limites: estas são barreiras de integridade, não controle de acesso nem proteção criptográfica. Um operador com acesso arbitrário ao arquivo pode remover triggers, alterar o esquema, desativar FKs na própria conexão ou fabricar novos registros. Em particular, o banco ainda permite a inserção direta de uma movimentação incompleta sem evento, alterações diretas de contagem em inventários abertos sem o incremento coordenado da revisão, inclusão direta de linhas em inventário aberto sem contagem ou solicitação em rascunho, e não recalcula todas as regras de saldo/pendência/estorno em SQL. Essas regras continuam no serviço transacional. Não usar acesso SQL direto para operação rotineira. Não há integração de identidade autenticada dos operadores, nem auditoria administrativa, nem garantia de saneamento de históricos anteriores. Antes da entrega, a aplicação deverá inicializar/verificar a revisão do banco e proteger o arquivo local.
+
+Os testes da revisão 0001 continuam direcionados explicitamente à revisão inicial; `alembic check` é executado sobre o head em `test_history_guards.py`. Testes antigos que simulam corrupção continuam usando create_all de propósito. Os novos testes usam o banco efetivamente migrado e verificam DDL transacional, upgrade, preservação de dados, reexecução, rejeição das mutações e fluxos legítimos de estoque, inventário e reposição. O `alembic check` não compara triggers: sua existência e comportamento são verificados pelos testes específicos.
