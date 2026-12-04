@@ -1,18 +1,82 @@
-# FarmaCAPS Desktop — documentação inicial
-Versão 0.2-draft · 03/12/2026. Não contém código executável.
+# FarmaCAPS Desktop
 
-Aplicação Windows offline para estoque de medicamentos e insumos do CAPS AD, sem dados de pacientes. Duas operadoras principais, consulta opcional e administração técnica autorizada.
+Sistema local de gestão de estoque de medicamentos e insumos para posto de enfermagem de CAPS AD. Desenvolvido para Windows, em português, com operação offline e sem cadastro de pacientes.
 
-## Uso
-Extraia os arquivos em uma pasta local nova (ex.: C:\Projetos\FarmaCAPS), ou copie a documentação após revisar conflitos no workspace existente. Não sobrescreva trabalho sem conferir. Remova manualmente os arquivos vazios incorretos PROJECT_CONTEXT.MD.txt e PROJECT_CONTEXT.MD.zip, se de fato vazios e dispensáveis. Ative a exibição de extensões no Explorer. Não coloque a planilha original, banco, backups ou credenciais no repositório.
+**Estado:** em desenvolvimento — núcleo transacional implementado (checkpoint 02C.4). Ainda não há interface gráfica, instalador ou versão autorizada para produção.
 
-A única tarefa inicial proposta está em prompts/01_BOOTSTRAP.md. Use um agente único, sem Orchestrator; autorize explicitamente a execução. Não é necessário pedir outra leitura integral do projeto.
+## Objetivos
 
-## Mapa dos documentos
-- PROJECT_CONTEXT.md: contexto permanente, sem instrução de execução.
-- AGENTS.md: limites de atuação.
-- CURRENT_TASK.md: registro da tarefa proposta.
-- docs/PRD.md, SRS.md, BUSINESS_RULES.md, DATABASE.md: requisitos e modelo preliminar.
-- docs/ARCHITECTURE.md, SECURITY.md, IMPORT_EXCEL.md, TEST_PLAN.md, ROADMAP.md: complementos da especificação inicial.
+- Controlar entradas, saídas e lotes com rastreabilidade.
+- Prevenir perdas por vencimento e desabastecimento.
+- Facilitar inventário e solicitações de reposição, sem substituir os registros oficiais.
 
-A documentação é uma proposta técnica a revisar, não homologação, nem garantia de segurança. Não há testes de aplicativo executados ainda.
+## Estado da implementação
+
+| Componente | Estado |
+|---|---|
+| Python, SQLAlchemy e SQLite | Implementado |
+| Produtos, lotes, conversões | Modelos implementados |
+| Ledger, saldo, idempotência e estornos | Serviço implementado |
+| Controle de validade no consumo | Implementado no serviço |
+| FEFO automático, alertas, inventário e reposição | Planejado |
+| Autenticação, auditoria e backups | Planejado |
+| PySide6, instalador Windows | Planejado |
+
+Referência de validação: 114 testes aprovados no checkpoint 02C.4 conforme relatório do executor e auditoria diferencial anterior; ambiente Windows ainda não homologado. Consulte `docs/ROADMAP.md` e `docs/DATABASE.md`.
+
+## Ambiente de desenvolvimento
+
+Requer Python 3.12 ou superior. Em um clone do repositório, crie um ambiente virtual e instale o projeto com dependências de desenvolvimento declaradas em `pyproject.toml`.
+
+Windows (PowerShell):
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe -m ruff check src tests
+.\.venv\Scripts\python.exe -m mypy src/farmacaps
+```
+
+Linux:
+
+```bash
+python -m venv .venv
+.venv/bin/python -m pip install -e ".[dev]"
+.venv/bin/python -m pytest -q
+.venv/bin/python -m ruff check src tests
+.venv/bin/python -m mypy src/farmacaps
+```
+
+Esses comandos são para desenvolvimento/testes, não para instalação institucional. As dependências ainda não estão totalmente fixadas (FC-006).
+
+## Organização
+
+```text
+src/farmacaps/
+  domain/          # domínio (estrutura inicial)
+  application/     # serviço transacional de estoque
+  infrastructure/  # engine SQLite e modelos ORM
+  presentation/    # interface futura
+tests/             # testes unitários e de integração
+docs/              # requisitos, arquitetura, segurança e roadmap
+prompts/           # tarefas delimitadas
+```
+
+## Documentação
+
+- [Contexto permanente](PROJECT_CONTEXT.md)
+- [Arquitetura](docs/ARCHITECTURE.md)
+- [Modelo de dados](docs/DATABASE.md)
+- [Regras de negócio](docs/BUSINESS_RULES.md)
+- [Plano de testes](docs/TEST_PLAN.md)
+- [Segurança](docs/SECURITY.md)
+- [Roadmap](docs/ROADMAP.md)
+- [Instruções para agentes](AGENTS.md)
+
+## Segurança e colaboração
+
+Não incluir planilhas institucionais, bancos de dados operacionais, credenciais, backups, ambientes virtuais ou dados de pacientes no repositório. Usar dados fictícios em testes. A autorização de uso real depende de validação institucional, segurança, recuperação e testes no Windows. O software não é prontuário, não prescreve e não substitui os controles oficiais.
+
+Agentes devem respeitar `AGENTS.md` e executar apenas tarefas expressamente autorizadas. Commits e pushes dependem de autorização; não avançar fases automaticamente.
+gurança. Não há testes de aplicativo executados ainda.
