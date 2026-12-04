@@ -1,0 +1,46 @@
+# Ambientes virtuais
+.venv/
+venv/
+env/
+
+# Cache Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Cache de ferramentas de testes e análise
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Banco de dados SQLite e journals
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Logs e backups
+*.log
+logs/
+backups/
+*.bak
+
+# Planilhas institucionais
+*.xlsx
+*.xls
+*.csv
+
+# Arquivos de ambiente e credenciais
+.env
+.env.*
+*.key
+*.pem
+
+# Build e distribuição
+build/
+dist/
+*.egg-info/
