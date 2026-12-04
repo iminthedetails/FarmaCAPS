@@ -442,4 +442,215 @@ class AuditEvent(Base):
     movement: Mapped["StockMovement"] = relationship()
 
 
+class InventoryStatus(StrEnum):
+    """Lifecycle states for a physical inventory session."""
+
+    OPEN = "OPEN"
+    APPROVED = "APPROVED"
+    CANCELLED = "CANCELLED"
+
+
+class InventorySession(Base):
+    """Partial physical inventory session covering selected lots.
+
+    Operator identifiers (``opened_by_id``, ``approved_by_id``,
+    ``cancelled_by_id``) remain provisional positive integers without foreign
+    keys to ``users.id`` until authentication and migrations are integrated.
+    Timestamps follow the UTC convention.
+    """
+
+    __tablename__ = "inventory_sessions"
+    __table_args__ = (
+        UniqueConstraint("operation_key", name="uq_inventory_sessions_operation_key"),
+        UniqueConstraint(
+            "adjustment_in_movement_id",
+            name="uq_inventory_sessions_adjustment_in_movement_id",
+        ),
+        UniqueConstraint(
+            "adjustment_out_movement_id",
+            name="uq_inventory_sessions_adjustment_out_movement_id",
+        ),
+        CheckConstraint(
+            "typeof(operation_key) = 'text' AND length(trim(operation_key)) > 0",
+            name="inventory_sessions_operation_key_not_empty",
+        ),
+        CheckConstraint(
+            "status IN ('OPEN', 'APPROVED', 'CANCELLED')",
+            name="inventory_sessions_status_valid",
+        ),
+        CheckConstraint(
+            "typeof(opened_by_id) = 'integer' AND opened_by_id > 0",
+            name="inventory_sessions_opened_by_id_pos_int",
+        ),
+        CheckConstraint(
+            "typeof(count_revision) = 'integer' AND count_revision >= 0",
+            name="inventory_sessions_count_revision_non_negative_int",
+        ),
+        CheckConstraint(
+            "approved_by_id IS NULL OR (typeof(approved_by_id) = 'integer' AND approved_by_id > 0)",
+            name="inventory_sessions_approved_by_id_pos_int",
+        ),
+        CheckConstraint(
+            "cancelled_by_id IS NULL OR "
+            "(typeof(cancelled_by_id) = 'integer' AND cancelled_by_id > 0)",
+            name="inventory_sessions_cancelled_by_id_pos_int",
+        ),
+        CheckConstraint(
+            "approval_reason IS NULL OR "
+            "(typeof(approval_reason) = 'text' AND length(trim(approval_reason)) > 0)",
+            name="inventory_sessions_approval_reason_not_blank",
+        ),
+        CheckConstraint(
+            "cancellation_reason IS NULL OR "
+            "(typeof(cancellation_reason) = 'text' AND length(trim(cancellation_reason)) > 0)",
+            name="inventory_sessions_cancellation_reason_not_blank",
+        ),
+        CheckConstraint(
+            "adjustment_in_movement_id IS NULL OR adjustment_out_movement_id IS NULL OR "
+            "adjustment_in_movement_id != adjustment_out_movement_id",
+            name="inventory_sessions_distinct_adjustments",
+        ),
+        CheckConstraint(
+            "(status = 'OPEN' "
+            "AND approved_by_id IS NULL AND approved_at IS NULL AND approval_reason IS NULL "
+            "AND cancelled_by_id IS NULL AND cancelled_at IS NULL "
+            "AND cancellation_reason IS NULL "
+            "AND adjustment_in_movement_id IS NULL AND adjustment_out_movement_id IS NULL) "
+            "OR (status = 'APPROVED' "
+            "AND approved_by_id IS NOT NULL AND approved_at IS NOT NULL "
+            "AND approval_reason IS NOT NULL "
+            "AND cancelled_by_id IS NULL AND cancelled_at IS NULL "
+            "AND cancellation_reason IS NULL) "
+            "OR (status = 'CANCELLED' "
+            "AND cancelled_by_id IS NOT NULL AND cancelled_at IS NOT NULL "
+            "AND cancellation_reason IS NOT NULL "
+            "AND approved_by_id IS NULL AND approved_at IS NULL AND approval_reason IS NULL "
+            "AND adjustment_in_movement_id IS NULL AND adjustment_out_movement_id IS NULL)",
+            name="inventory_sessions_status_fields_consistency",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    operation_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False)
+    count_revision: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=text("0")
+    )
+    opened_by_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    opened_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    approved_by_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    approval_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    cancelled_by_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    cancellation_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    adjustment_in_movement_id: Mapped[int | None] = mapped_column(
+        ForeignKey(
+            "stock_movements.id",
+            ondelete="RESTRICT",
+            name="fk_inventory_sessions_adjustment_in_movement_id",
+        ),
+        nullable=True,
+    )
+    adjustment_out_movement_id: Mapped[int | None] = mapped_column(
+        ForeignKey(
+            "stock_movements.id",
+            ondelete="RESTRICT",
+            name="fk_inventory_sessions_adjustment_out_movement_id",
+        ),
+        nullable=True,
+    )
+
+    lines: Mapped[list["InventoryLine"]] = relationship(
+        back_populates="inventory",
+        passive_deletes="all",
+    )
+
+
+class InventoryLine(Base):
+    """Per-lot expected snapshot and physical count line inside an InventorySession."""
+
+    __tablename__ = "inventory_lines"
+    __table_args__ = (
+        UniqueConstraint(
+            "inventory_id",
+            "lot_id",
+            name="uq_inventory_lines_inventory_id_lot_id",
+        ),
+        CheckConstraint(
+            "typeof(expected_base_unit) = 'text' AND length(trim(expected_base_unit)) > 0",
+            name="inventory_lines_expected_base_unit_not_empty",
+        ),
+        CheckConstraint(
+            "typeof(expected_quantity) = 'integer' AND expected_quantity >= 0",
+            name="inventory_lines_expected_quantity_non_negative_int",
+        ),
+        CheckConstraint(
+            "counted_quantity IS NULL OR "
+            "(typeof(counted_quantity) = 'integer' AND counted_quantity >= 0)",
+            name="inventory_lines_counted_quantity_non_negative_int",
+        ),
+        CheckConstraint(
+            "counted_by_id IS NULL OR (typeof(counted_by_id) = 'integer' AND counted_by_id > 0)",
+            name="inventory_lines_counted_by_id_pos_int",
+        ),
+        CheckConstraint(
+            "discrepancy_reason IS NULL OR "
+            "(typeof(discrepancy_reason) = 'text' AND length(trim(discrepancy_reason)) > 0)",
+            name="inventory_lines_discrepancy_reason_not_blank",
+        ),
+        CheckConstraint(
+            "(counted_quantity IS NULL AND counted_by_id IS NULL AND counted_at IS NULL) "
+            "OR (counted_quantity IS NOT NULL AND counted_by_id IS NOT NULL "
+            "AND counted_at IS NOT NULL)",
+            name="inventory_lines_count_fields_consistency",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    inventory_id: Mapped[int] = mapped_column(
+        ForeignKey(
+            "inventory_sessions.id",
+            ondelete="RESTRICT",
+            name="fk_inventory_lines_inventory_id",
+        ),
+        nullable=False,
+    )
+    lot_id: Mapped[int] = mapped_column(
+        ForeignKey(
+            "lots.id",
+            ondelete="RESTRICT",
+            name="fk_inventory_lines_lot_id",
+        ),
+        nullable=False,
+    )
+    expected_product_id: Mapped[int] = mapped_column(
+        ForeignKey(
+            "products.id",
+            ondelete="RESTRICT",
+            name="fk_inventory_lines_expected_product_id",
+        ),
+        nullable=False,
+    )
+    expected_base_unit: Mapped[str] = mapped_column(String(50), nullable=False)
+    expected_quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+    expected_last_movement_item_id: Mapped[int | None] = mapped_column(
+        ForeignKey(
+            "stock_movement_items.id",
+            ondelete="RESTRICT",
+            name="fk_inventory_lines_expected_last_movement_item_id",
+        ),
+        nullable=True,
+    )
+    counted_quantity: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    counted_by_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    counted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    discrepancy_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+
+    inventory: Mapped["InventorySession"] = relationship(back_populates="lines")
+    lot: Mapped["Lot"] = relationship()
+    expected_product: Mapped["Product"] = relationship()
+
+
+
 

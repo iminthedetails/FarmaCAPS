@@ -249,88 +249,116 @@ class StockService:
         """Atomically validate and record a stock movement, returning its ID."""
         items_snapshot = self._snapshot_items(request.items)
         movement_type = self._validate_movement_request(request, items_snapshot)
+
+        with self._immediate_write_session() as session:
+            movement_id = self._register_movement_in_session(
+                session=session,
+                request=request,
+                items_snapshot=items_snapshot,
+                movement_type=movement_type,
+                allow_existing_key=True,
+            )
+
+        return movement_id
+
+    def _register_movement_in_session(
+        self,
+        *,
+        session: Session,
+        request: MovementRequest,
+        items_snapshot: tuple[MovementItemInput, ...] | None = None,
+        movement_type: MovementType | None = None,
+        allow_existing_key: bool = True,
+    ) -> int:
+        """Validate and persist a movement inside an already-open BEGIN IMMEDIATE session."""
+        if items_snapshot is None:
+            items_snapshot = self._snapshot_items(request.items)
+        if movement_type is None:
+            movement_type = self._validate_movement_request(request, items_snapshot)
+
         requested_items = frozenset(
             (item.lot_id, item.quantity_delta) for item in items_snapshot
         )
 
-        with self._immediate_write_session() as session:
-            existing = self._load_movement_by_key(session, request.operation_key)
-            if existing is not None:
-                if self._matches_movement_semantics(
-                    existing=existing,
-                    movement_type=movement_type,
-                    actor_id=request.actor_id,
-                    reason=request.reason,
-                    document_reference=request.document_reference,
-                    reversal_of_id=None,
-                    expected_items=requested_items,
-                ):
-                    self._verify_movement_audit_event(
-                        session=session,
-                        movement=existing,
-                        expected_event_type=AuditEventType.STOCK_MOVEMENT_REGISTERED,
-                    )
-                    return existing.id
+        existing = self._load_movement_by_key(session, request.operation_key)
+        if existing is not None:
+            if not allow_existing_key:
                 raise IdempotencyConflictError(
-                    f"Chave de operação '{request.operation_key}' já utilizada com conteúdo "
-                    "diferente."
+                    f"Chave de operação '{request.operation_key}' já utilizada por outra "
+                    "movimentação."
                 )
-
-            lot_ids = [item.lot_id for item in items_snapshot]
-            lots_by_id = self._load_lots_with_products(session, lot_ids)
-            balances_by_lot = self._load_lot_balances(session, lot_ids)
-            today = self._today_provider()
-
-            for item in items_snapshot:
-                lot = lots_by_id[item.lot_id]
-                self._validate_lot_eligibility(lot=lot, movement_type=movement_type, today=today)
-                projected_balance = balances_by_lot[item.lot_id] + item.quantity_delta
-                if projected_balance < 0:
-                    raise InsufficientStockError(
-                        f"Saldo insuficiente no lote {item.lot_id}: "
-                        f"disponível físico={balances_by_lot[item.lot_id]}, "
-                        f"delta={item.quantity_delta}."
-                    )
-                if projected_balance > SQLITE_INT64_MAX:
-                    raise InvalidMovementError(
-                        f"Saldo projetado excede o limite inteiro do SQLite no lote {item.lot_id}."
-                    )
-
-            recorded_at = self._current_utc_timestamp()
-            movement = StockMovement(
-                operation_key=request.operation_key,
-                movement_type=movement_type.value,
+            if self._matches_movement_semantics(
+                existing=existing,
+                movement_type=movement_type,
                 actor_id=request.actor_id,
-                created_at=recorded_at,
                 reason=request.reason,
                 document_reference=request.document_reference,
                 reversal_of_id=None,
-            )
-            session.add(movement)
-            session.flush()
-
-            for item in items_snapshot:
-                session.add(
-                    StockMovementItem(
-                        movement_id=movement.id,
-                        lot_id=item.lot_id,
-                        quantity_delta=item.quantity_delta,
-                    )
+                expected_items=requested_items,
+            ):
+                self._verify_movement_audit_event(
+                    session=session,
+                    movement=existing,
+                    expected_event_type=AuditEventType.STOCK_MOVEMENT_REGISTERED,
                 )
-            session.flush()
+                return existing.id
+            raise IdempotencyConflictError(
+                f"Chave de operação '{request.operation_key}' já utilizada com conteúdo diferente."
+            )
 
+        lot_ids = [item.lot_id for item in items_snapshot]
+        lots_by_id = self._load_lots_with_products(session, lot_ids)
+        balances_by_lot = self._load_lot_balances(session, lot_ids)
+        today = self._today_provider()
+
+        for item in items_snapshot:
+            lot = lots_by_id[item.lot_id]
+            self._validate_lot_eligibility(lot=lot, movement_type=movement_type, today=today)
+            projected_balance = balances_by_lot[item.lot_id] + item.quantity_delta
+            if projected_balance < 0:
+                raise InsufficientStockError(
+                    f"Saldo insuficiente no lote {item.lot_id}: "
+                    f"disponível físico={balances_by_lot[item.lot_id]}, "
+                    f"delta={item.quantity_delta}."
+                )
+            if projected_balance > SQLITE_INT64_MAX:
+                raise InvalidMovementError(
+                    f"Saldo projetado excede o limite inteiro do SQLite no lote {item.lot_id}."
+                )
+
+        recorded_at = self._current_utc_timestamp()
+        movement = StockMovement(
+            operation_key=request.operation_key,
+            movement_type=movement_type.value,
+            actor_id=request.actor_id,
+            created_at=recorded_at,
+            reason=request.reason,
+            document_reference=request.document_reference,
+            reversal_of_id=None,
+        )
+        session.add(movement)
+        session.flush()
+
+        for item in items_snapshot:
             session.add(
-                AuditEvent(
-                    event_type=AuditEventType.STOCK_MOVEMENT_REGISTERED.value,
-                    actor_id=movement.actor_id,
-                    occurred_at=recorded_at,
+                StockMovementItem(
                     movement_id=movement.id,
+                    lot_id=item.lot_id,
+                    quantity_delta=item.quantity_delta,
                 )
             )
-            session.flush()
-            movement_id = movement.id
+        session.flush()
 
-        return movement_id
+        session.add(
+            AuditEvent(
+                event_type=AuditEventType.STOCK_MOVEMENT_REGISTERED.value,
+                actor_id=movement.actor_id,
+                occurred_at=recorded_at,
+                movement_id=movement.id,
+            )
+        )
+        session.flush()
+        return movement.id
 
     def reverse_movement(self, request: ReversalRequest) -> int:
         """Atomically execute a full compensatory reversal of a confirmed movement."""
