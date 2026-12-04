@@ -17,6 +17,7 @@ from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
+from enum import StrEnum
 from typing import TypeGuard
 from zoneinfo import ZoneInfo
 
@@ -189,6 +190,36 @@ def _is_valid_reversible_delta(value: object) -> TypeGuard[int]:
 def _is_database_locked_error(exc: OperationalError) -> bool:
     message = str(exc.orig).lower() if exc.orig is not None else str(exc).lower()
     return "locked" in message or "busy" in message
+
+
+class ConsumptionBlocker(StrEnum):
+    """Reasons a lot cannot be used for consumption under the current rules."""
+
+    INACTIVE_PRODUCT = "INACTIVE_PRODUCT"
+    MISSING_LOT_CODE = "MISSING_LOT_CODE"
+    UNKNOWN_EXPIRY = "UNKNOWN_EXPIRY"
+    REQUIRED_EXPIRY_UNCONFIRMED = "REQUIRED_EXPIRY_UNCONFIRMED"
+    EXPIRED = "EXPIRED"
+
+
+def consumption_blockers(lot: Lot, today: date) -> tuple[ConsumptionBlocker, ...]:
+    """Shared catalog/expiry rules; quantity and authorization are separate checks."""
+    blockers: list[ConsumptionBlocker] = []
+    if not lot.product.active:
+        blockers.append(ConsumptionBlocker.INACTIVE_PRODUCT)
+    if lot.lot_code is None or not lot.lot_code.strip():
+        blockers.append(ConsumptionBlocker.MISSING_LOT_CODE)
+    if lot.expiry_status == ExpiryStatus.UNKNOWN.value:
+        blockers.append(ConsumptionBlocker.UNKNOWN_EXPIRY)
+    if lot.product.expiry_required and (
+        lot.expiry_status != ExpiryStatus.CONFIRMED.value or lot.expiry_date is None
+    ):
+        blockers.append(ConsumptionBlocker.REQUIRED_EXPIRY_UNCONFIRMED)
+    if lot.expiry_status == ExpiryStatus.CONFIRMED.value and (
+        lot.expiry_date is None or lot.expiry_date < today
+    ):
+        blockers.append(ConsumptionBlocker.EXPIRED)
+    return tuple(blockers)
 
 
 class StockService:
@@ -765,29 +796,25 @@ class StockService:
         *, lot: Lot, movement_type: MovementType, today: date
     ) -> None:
         if movement_type in CONSUMPTION_MOVEMENT_TYPES:
-            if not lot.product.active:
+            blockers = consumption_blockers(lot, today)
+            if ConsumptionBlocker.INACTIVE_PRODUCT in blockers:
                 raise IneligibleLotError(
                     f"Produto '{lot.product.name}' está inativo e não pode ser consumido."
                 )
-            if lot.lot_code is None or not lot.lot_code.strip():
+            if ConsumptionBlocker.MISSING_LOT_CODE in blockers:
                 raise IneligibleLotError(
                     f"Lote {lot.id} sem identificação de lote não pode ser consumido "
                     "(restrição conservadora provisória)."
                 )
-            if lot.expiry_status == ExpiryStatus.UNKNOWN.value:
+            if ConsumptionBlocker.UNKNOWN_EXPIRY in blockers:
                 raise IneligibleLotError(
                     f"Lote {lot.id} com validade desconhecida não pode ser consumido."
                 )
-            if lot.product.expiry_required and (
-                lot.expiry_status != ExpiryStatus.CONFIRMED.value
-                or lot.expiry_date is None
-            ):
+            if ConsumptionBlocker.REQUIRED_EXPIRY_UNCONFIRMED in blockers:
                 raise IneligibleLotError(
                     f"Produto '{lot.product.name}' exige validade confirmada para consumo."
                 )
-            if lot.expiry_status == ExpiryStatus.CONFIRMED.value and (
-                lot.expiry_date is None or lot.expiry_date < today
-            ):
+            if ConsumptionBlocker.EXPIRED in blockers:
                 raise IneligibleLotError(
                     f"Lote {lot.id} está vencido (validade={lot.expiry_date}, data={today})."
                 )
