@@ -652,5 +652,179 @@ class InventoryLine(Base):
     expected_product: Mapped["Product"] = relationship()
 
 
+class ReplenishmentStatus(StrEnum):
+    """Lifecycle states for a replenishment request.
+
+    Only ``DRAFT``, ``FORWARDED``, and ``CANCELLED`` are persisted in SQLite.
+    ``PARTIALLY_RECEIVED`` and ``FULLY_RECEIVED`` are derived from net receipts
+    (excluding full reversals) so stored state cannot drift after reversals.
+    """
+
+    DRAFT = "DRAFT"
+    FORWARDED = "FORWARDED"
+    PARTIALLY_RECEIVED = "PARTIALLY_RECEIVED"
+    FULLY_RECEIVED = "FULLY_RECEIVED"
+    CANCELLED = "CANCELLED"
+
+
+class ReplenishmentRequest(Base):
+    """Auxiliary replenishment request header.
+
+    Operator identifiers (``created_by_id``, ``forwarded_by_id``,
+    ``cancelled_by_id``) remain provisional positive integers without foreign
+    keys to ``users.id`` until authentication and migrations are integrated.
+    Timestamps follow the UTC convention.
+    """
+
+    __tablename__ = "replenishment_requests"
+    __table_args__ = (
+        UniqueConstraint("operation_key", name="uq_replenishment_requests_operation_key"),
+        CheckConstraint(
+            "typeof(operation_key) = 'text' AND length(trim(operation_key)) > 0",
+            name="replenishment_requests_operation_key_not_empty",
+        ),
+        CheckConstraint(
+            "status IN ('DRAFT', 'FORWARDED', 'CANCELLED')",
+            name="replenishment_requests_status_valid",
+        ),
+        CheckConstraint(
+            "typeof(created_by_id) = 'integer' AND created_by_id > 0",
+            name="replenishment_requests_created_by_id_pos_int",
+        ),
+        CheckConstraint(
+            "forwarded_by_id IS NULL OR "
+            "(typeof(forwarded_by_id) = 'integer' AND forwarded_by_id > 0)",
+            name="replenishment_requests_forwarded_by_id_pos_int",
+        ),
+        CheckConstraint(
+            "cancelled_by_id IS NULL OR "
+            "(typeof(cancelled_by_id) = 'integer' AND cancelled_by_id > 0)",
+            name="replenishment_requests_cancelled_by_id_pos_int",
+        ),
+        CheckConstraint(
+            "document_reference IS NULL OR "
+            "(typeof(document_reference) = 'text' AND length(trim(document_reference)) > 0)",
+            name="replenishment_requests_document_reference_not_blank",
+        ),
+        CheckConstraint(
+            "cancellation_reason IS NULL OR "
+            "(typeof(cancellation_reason) = 'text' AND length(trim(cancellation_reason)) > 0)",
+            name="replenishment_requests_cancellation_reason_not_blank",
+        ),
+        CheckConstraint(
+            "(status = 'DRAFT' "
+            "AND forwarded_by_id IS NULL AND forwarded_at IS NULL "
+            "AND cancelled_by_id IS NULL AND cancelled_at IS NULL "
+            "AND cancellation_reason IS NULL) "
+            "OR (status = 'FORWARDED' "
+            "AND forwarded_by_id IS NOT NULL AND forwarded_at IS NOT NULL "
+            "AND cancelled_by_id IS NULL AND cancelled_at IS NULL "
+            "AND cancellation_reason IS NULL) "
+            "OR (status = 'CANCELLED' "
+            "AND cancelled_by_id IS NOT NULL AND cancelled_at IS NOT NULL "
+            "AND cancellation_reason IS NOT NULL "
+            "AND ((forwarded_by_id IS NULL AND forwarded_at IS NULL) "
+            "OR (forwarded_by_id IS NOT NULL AND forwarded_at IS NOT NULL)))",
+            name="replenishment_requests_status_fields_consistency",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    operation_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False)
+    created_by_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    forwarded_by_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    forwarded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    document_reference: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    cancelled_by_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    cancellation_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+
+    lines: Mapped[list["ReplenishmentLine"]] = relationship(
+        back_populates="request",
+        passive_deletes="all",
+    )
+
+
+class ReplenishmentLine(Base):
+    """Per-product requested quantity line inside a ReplenishmentRequest."""
+
+    __tablename__ = "replenishment_lines"
+    __table_args__ = (
+        UniqueConstraint(
+            "request_id",
+            "product_id",
+            name="uq_replenishment_lines_request_id_product_id",
+        ),
+        CheckConstraint(
+            "typeof(expected_base_unit) = 'text' AND length(trim(expected_base_unit)) > 0",
+            name="replenishment_lines_expected_base_unit_not_empty",
+        ),
+        CheckConstraint(
+            "typeof(requested_quantity) = 'integer' AND requested_quantity > 0",
+            name="replenishment_lines_requested_quantity_pos_int",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    request_id: Mapped[int] = mapped_column(
+        ForeignKey(
+            "replenishment_requests.id",
+            ondelete="RESTRICT",
+            name="fk_replenishment_lines_request_id",
+        ),
+        nullable=False,
+    )
+    product_id: Mapped[int] = mapped_column(
+        ForeignKey(
+            "products.id",
+            ondelete="RESTRICT",
+            name="fk_replenishment_lines_product_id",
+        ),
+        nullable=False,
+    )
+    expected_base_unit: Mapped[str] = mapped_column(String(50), nullable=False)
+    requested_quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+
+    request: Mapped["ReplenishmentRequest"] = relationship(back_populates="lines")
+    product: Mapped["Product"] = relationship()
+    receipts: Mapped[list["ReplenishmentReceipt"]] = relationship(
+        back_populates="request_line",
+        passive_deletes="all",
+    )
+
+
+class ReplenishmentReceipt(Base):
+    """Link between a ReplenishmentLine and a RECEIPT StockMovement."""
+
+    __tablename__ = "replenishment_receipts"
+    __table_args__ = (
+        UniqueConstraint("movement_id", name="uq_replenishment_receipts_movement_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    request_line_id: Mapped[int] = mapped_column(
+        ForeignKey(
+            "replenishment_lines.id",
+            ondelete="RESTRICT",
+            name="fk_replenishment_receipts_request_line_id",
+        ),
+        nullable=False,
+    )
+    movement_id: Mapped[int] = mapped_column(
+        ForeignKey(
+            "stock_movements.id",
+            ondelete="RESTRICT",
+            name="fk_replenishment_receipts_movement_id",
+        ),
+        nullable=False,
+    )
+
+    request_line: Mapped["ReplenishmentLine"] = relationship(back_populates="receipts")
+    movement: Mapped["StockMovement"] = relationship()
+
+
+
 
 
