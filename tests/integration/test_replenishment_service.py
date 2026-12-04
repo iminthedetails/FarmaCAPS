@@ -141,8 +141,18 @@ def test_create_forward_idempotency_utc_and_drafts_excluded_from_pending(
         actor_id=1,
         document_reference="OF-2026-01",
         lines=[
-            ReplenishmentLineInput(product_id=p1, requested_quantity=100),
-            ReplenishmentLineInput(product_id=p2, requested_quantity=50),
+            ReplenishmentLineInput(
+                product_id=p1,
+                requested_quantity=100,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+            ),
+            ReplenishmentLineInput(
+                product_id=p2,
+                requested_quantity=50,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+            ),
         ],
     )
     created = repl.create_request(req)
@@ -164,8 +174,18 @@ def test_create_forward_idempotency_utc_and_drafts_excluded_from_pending(
             actor_id=1,
             document_reference="OF-2026-01",
             lines=[
-                ReplenishmentLineInput(product_id=p2, requested_quantity=50),
-                ReplenishmentLineInput(product_id=p1, requested_quantity=100),
+                ReplenishmentLineInput(
+                product_id=p2,
+                requested_quantity=50,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+            ),
+                ReplenishmentLineInput(
+                product_id=p1,
+                requested_quantity=100,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+            ),
             ],
         )
     )
@@ -178,7 +198,12 @@ def test_create_forward_idempotency_utc_and_drafts_excluded_from_pending(
                 operation_key="rep-create-1",
                 actor_id=1,
                 document_reference="OF-2026-01",
-                lines=[ReplenishmentLineInput(product_id=p1, requested_quantity=120)],
+                lines=[ReplenishmentLineInput(
+                product_id=p1,
+                requested_quantity=120,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+            )],
             )
         )
 
@@ -219,8 +244,18 @@ def test_create_and_forward_reject_invalid_inputs_inactive_and_unit_mismatch(
                 operation_key="r-dup",
                 actor_id=1,
                 lines=[
-                    ReplenishmentLineInput(product_id=p1, requested_quantity=10),
-                    ReplenishmentLineInput(product_id=p1, requested_quantity=20),
+                    ReplenishmentLineInput(
+                product_id=p1,
+                requested_quantity=10,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+            ),
+                    ReplenishmentLineInput(
+                product_id=p1,
+                requested_quantity=20,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+            ),
                 ],
             )
         )
@@ -235,6 +270,8 @@ def test_create_and_forward_reject_invalid_inputs_inactive_and_unit_mismatch(
                         ReplenishmentLineInput(
                             product_id=p1,
                             requested_quantity=bad_qty,  # type: ignore[arg-type]
+                            expected_base_unit="comprimido",
+                            expected_product_revision=0,
                         )
                     ],
                 )
@@ -245,7 +282,12 @@ def test_create_and_forward_reject_invalid_inputs_inactive_and_unit_mismatch(
             CreateReplenishmentRequest(
                 operation_key="r-missing-prod",
                 actor_id=1,
-                lines=[ReplenishmentLineInput(product_id=99999, requested_quantity=10)],
+                lines=[ReplenishmentLineInput(
+                product_id=99999,
+                requested_quantity=10,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+            )],
             )
         )
 
@@ -254,7 +296,12 @@ def test_create_and_forward_reject_invalid_inputs_inactive_and_unit_mismatch(
             CreateReplenishmentRequest(
                 operation_key="r-inactive",
                 actor_id=1,
-                lines=[ReplenishmentLineInput(product_id=p_inactive, requested_quantity=10)],
+                lines=[ReplenishmentLineInput(
+                product_id=p_inactive,
+                requested_quantity=10,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+            )],
             )
         )
 
@@ -263,7 +310,12 @@ def test_create_and_forward_reject_invalid_inputs_inactive_and_unit_mismatch(
         CreateReplenishmentRequest(
             operation_key="r-unit-chg",
             actor_id=1,
-            lines=[ReplenishmentLineInput(product_id=p1, requested_quantity=10)],
+            lines=[ReplenishmentLineInput(
+                product_id=p1,
+                requested_quantity=10,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+            )],
         )
     )
     catalog.change_product_base_unit(
@@ -291,7 +343,12 @@ def test_partial_and_full_receipts_multi_lot_audit_and_consumption_independence(
         CreateReplenishmentRequest(
             operation_key="rep-flow-1",
             actor_id=1,
-            lines=[ReplenishmentLineInput(product_id=p1, requested_quantity=100)],
+            lines=[ReplenishmentLineInput(
+                product_id=p1,
+                requested_quantity=100,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+            )],
         )
     )
     line_id = draft.lines[0].id
@@ -303,7 +360,11 @@ def test_partial_and_full_receipts_multi_lot_audit_and_consumption_independence(
                 request_line_id=line_id,
                 operation_key="rec-draft",
                 actor_id=2,
-                items=[ReceiveLotInput(lot_id=lot1a, quantity=10)],
+                items=[ReceiveLotInput(
+                lot_id=lot1a,
+                quantity=10,
+                expected_lot_revision=0,
+            )],
             )
         )
 
@@ -316,7 +377,11 @@ def test_partial_and_full_receipts_multi_lot_audit_and_consumption_independence(
                 request_line_id=line_id,
                 operation_key="rec-wrong-prod",
                 actor_id=2,
-                items=[ReceiveLotInput(lot_id=lot2a, quantity=10)],
+                items=[ReceiveLotInput(
+                lot_id=lot2a,
+                quantity=10,
+                expected_lot_revision=0,
+            )],
             )
         )
 
@@ -328,8 +393,16 @@ def test_partial_and_full_receipts_multi_lot_audit_and_consumption_independence(
             actor_id=2,
             document_reference="NF-501",
             items=[
-                ReceiveLotInput(lot_id=lot1a, quantity=30),
-                ReceiveLotInput(lot_id=lot1b, quantity=25),
+                ReceiveLotInput(
+                lot_id=lot1a,
+                quantity=30,
+                expected_lot_revision=0,
+            ),
+                ReceiveLotInput(
+                lot_id=lot1b,
+                quantity=25,
+                expected_lot_revision=0,
+            ),
             ],
         )
     )
@@ -358,7 +431,11 @@ def test_partial_and_full_receipts_multi_lot_audit_and_consumption_independence(
                 request_line_id=line_id,
                 operation_key="rec-excess",
                 actor_id=2,
-                items=[ReceiveLotInput(lot_id=lot1a, quantity=46)],
+                items=[ReceiveLotInput(
+                lot_id=lot1a,
+                quantity=46,
+                expected_lot_revision=0,
+            )],
             )
         )
 
@@ -368,7 +445,14 @@ def test_partial_and_full_receipts_multi_lot_audit_and_consumption_independence(
             operation_key="op-consume-after-rec",
             movement_type=MovementType.INTERNAL_CONSUMPTION,
             actor_id=3,
-            items=[MovementItemInput(lot_id=lot1a, quantity_delta=-20)],
+            items=[MovementItemInput(
+                lot_id=lot1a,
+                quantity_delta=-20,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
         )
     )
     assert stock.get_lot_balance(lot1a) == 10
@@ -381,7 +465,14 @@ def test_partial_and_full_receipts_multi_lot_audit_and_consumption_independence(
             operation_key="op-extra-unlinked",
             movement_type=MovementType.RECEIPT,
             actor_id=2,
-            items=[MovementItemInput(lot_id=lot1a, quantity_delta=10)],
+            items=[MovementItemInput(
+                lot_id=lot1a,
+                quantity_delta=10,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
         )
     )
     assert repl.get_pending_quantity(p1) == 45
@@ -392,7 +483,11 @@ def test_partial_and_full_receipts_multi_lot_audit_and_consumption_independence(
             request_line_id=line_id,
             operation_key="rec-part-2",
             actor_id=2,
-            items=[ReceiveLotInput(lot_id=lot1b, quantity=45)],
+            items=[ReceiveLotInput(
+                lot_id=lot1b,
+                quantity=45,
+                expected_lot_revision=0,
+            )],
         )
     )
     assert full.status == ReplenishmentStatus.FULLY_RECEIVED
@@ -405,14 +500,24 @@ def test_partial_and_full_receipts_multi_lot_audit_and_consumption_independence(
         CreateReplenishmentRequest(
             operation_key="rep-multi-2",
             actor_id=1,
-            lines=[ReplenishmentLineInput(product_id=p1, requested_quantity=30)],
+            lines=[ReplenishmentLineInput(
+                product_id=p1,
+                requested_quantity=30,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+            )],
         )
     )
     r3 = repl.create_request(
         CreateReplenishmentRequest(
             operation_key="rep-multi-3",
             actor_id=1,
-            lines=[ReplenishmentLineInput(product_id=p1, requested_quantity=20)],
+            lines=[ReplenishmentLineInput(
+                product_id=p1,
+                requested_quantity=20,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+            )],
         )
     )
     repl.forward_request(ForwardReplenishmentRequest(request_id=r2.id, actor_id=1))
@@ -428,7 +533,12 @@ def test_receive_rejects_incompatible_base_unit(db_engine: Engine) -> None:
         CreateReplenishmentRequest(
             operation_key="rep-unit-rec",
             actor_id=1,
-            lines=[ReplenishmentLineInput(product_id=p1, requested_quantity=20)],
+            lines=[ReplenishmentLineInput(
+                product_id=p1,
+                requested_quantity=20,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+            )],
         )
     )
     repl.forward_request(ForwardReplenishmentRequest(request_id=req.id, actor_id=1))
@@ -442,7 +552,11 @@ def test_receive_rejects_incompatible_base_unit(db_engine: Engine) -> None:
                 request_line_id=req.lines[0].id,
                 operation_key="rec-unit-bad",
                 actor_id=2,
-                items=[ReceiveLotInput(lot_id=lot1, quantity=5)],
+                items=[ReceiveLotInput(
+                lot_id=lot1,
+                quantity=5,
+                expected_lot_revision=0,
+            )],
             )
         )
     with pytest.raises(ReplenishmentIntegrityError):
@@ -464,7 +578,12 @@ def test_idempotent_receipt_replays_reversals_cancellation_and_integrity_checks(
         CreateReplenishmentRequest(
             operation_key="rep-rev-1",
             actor_id=1,
-            lines=[ReplenishmentLineInput(product_id=p1, requested_quantity=40)],
+            lines=[ReplenishmentLineInput(
+                product_id=p1,
+                requested_quantity=40,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+            )],
         )
     )
     repl.forward_request(ForwardReplenishmentRequest(request_id=req.id, actor_id=1))
@@ -476,7 +595,14 @@ def test_idempotent_receipt_replays_reversals_cancellation_and_integrity_checks(
             operation_key="ext-key-1",
             movement_type=MovementType.RECEIPT,
             actor_id=2,
-            items=[MovementItemInput(lot_id=lot1, quantity_delta=5)],
+            items=[MovementItemInput(
+                lot_id=lot1,
+                quantity_delta=5,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
         )
     )
     with pytest.raises(ReplenishmentConflictError):
@@ -485,7 +611,11 @@ def test_idempotent_receipt_replays_reversals_cancellation_and_integrity_checks(
                 request_line_id=line_id,
                 operation_key="ext-key-1",
                 actor_id=2,
-                items=[ReceiveLotInput(lot_id=lot1, quantity=5)],
+                items=[ReceiveLotInput(
+                lot_id=lot1,
+                quantity=5,
+                expected_lot_revision=0,
+            )],
             )
         )
 
@@ -494,7 +624,11 @@ def test_idempotent_receipt_replays_reversals_cancellation_and_integrity_checks(
         request_line_id=line_id,
         operation_key="rec-full-40",
         actor_id=2,
-        items=[ReceiveLotInput(lot_id=lot1, quantity=40)],
+        items=[ReceiveLotInput(
+                lot_id=lot1,
+                quantity=40,
+                expected_lot_revision=0,
+            )],
     )
     full = repl.receive_items(rec_req)
     assert full.status == ReplenishmentStatus.FULLY_RECEIVED
@@ -533,7 +667,11 @@ def test_idempotent_receipt_replays_reversals_cancellation_and_integrity_checks(
         request_line_id=line_id,
         operation_key="rec-part-15",
         actor_id=2,
-        items=[ReceiveLotInput(lot_id=lot1, quantity=15)],
+        items=[ReceiveLotInput(
+                lot_id=lot1,
+                quantity=15,
+                expected_lot_revision=0,
+            )],
     )
     part = repl.receive_items(part_req)
     assert part.status == ReplenishmentStatus.PARTIALLY_RECEIVED
@@ -557,7 +695,11 @@ def test_idempotent_receipt_replays_reversals_cancellation_and_integrity_checks(
                 request_line_id=line_id,
                 operation_key="rec-after-cancel",
                 actor_id=2,
-                items=[ReceiveLotInput(lot_id=lot1, quantity=5)],
+                items=[ReceiveLotInput(
+                lot_id=lot1,
+                quantity=5,
+                expected_lot_revision=0,
+            )],
             )
         )
 
@@ -602,7 +744,12 @@ def test_rollback_on_receipt_link_failure_and_audit_failure(db_engine: Engine) -
         CreateReplenishmentRequest(
             operation_key="rep-rb",
             actor_id=1,
-            lines=[ReplenishmentLineInput(product_id=p1, requested_quantity=20)],
+            lines=[ReplenishmentLineInput(
+                product_id=p1,
+                requested_quantity=20,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+            )],
         )
     )
     repl.forward_request(ForwardReplenishmentRequest(request_id=req.id, actor_id=1))
@@ -623,7 +770,11 @@ def test_rollback_on_receipt_link_failure_and_audit_failure(db_engine: Engine) -
                     request_line_id=line_id,
                     operation_key="rec-rb-link",
                     actor_id=2,
-                    items=[ReceiveLotInput(lot_id=lot1, quantity=10)],
+                    items=[ReceiveLotInput(
+                lot_id=lot1,
+                quantity=10,
+                expected_lot_revision=0,
+            )],
                 )
             )
     finally:
@@ -648,7 +799,11 @@ def test_rollback_on_receipt_link_failure_and_audit_failure(db_engine: Engine) -
                     request_line_id=line_id,
                     operation_key="rec-rb-audit",
                     actor_id=2,
-                    items=[ReceiveLotInput(lot_id=lot1, quantity=10)],
+                    items=[ReceiveLotInput(
+                lot_id=lot1,
+                quantity=10,
+                expected_lot_revision=0,
+            )],
                 )
             )
     finally:
@@ -672,7 +827,12 @@ def test_rollback_on_commit_lock_failure_during_receipt(db_path: Path) -> None:
             CreateReplenishmentRequest(
                 operation_key="rep-cm-lock",
                 actor_id=1,
-                lines=[ReplenishmentLineInput(product_id=p1, requested_quantity=10)],
+                lines=[ReplenishmentLineInput(
+                product_id=p1,
+                requested_quantity=10,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+            )],
             )
         )
         repl_r.forward_request(ForwardReplenishmentRequest(request_id=req.id, actor_id=1))
@@ -696,7 +856,11 @@ def test_rollback_on_commit_lock_failure_during_receipt(db_path: Path) -> None:
                         request_line_id=req.lines[0].id,
                         operation_key="rec-cm-lock",
                         actor_id=2,
-                        items=[ReceiveLotInput(lot_id=lot1, quantity=5)],
+                        items=[ReceiveLotInput(
+                lot_id=lot1,
+                quantity=5,
+                expected_lot_revision=0,
+            )],
                     )
                 )
 
@@ -724,7 +888,12 @@ def test_concurrent_receipts_cannot_exceed_requested_quantity(db_path: Path) -> 
             CreateReplenishmentRequest(
                 operation_key="rep-conc-over",
                 actor_id=1,
-                lines=[ReplenishmentLineInput(product_id=p1, requested_quantity=10)],
+                lines=[ReplenishmentLineInput(
+                product_id=p1,
+                requested_quantity=10,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+            )],
             )
         )
         repl1.forward_request(ForwardReplenishmentRequest(request_id=req.id, actor_id=1))
@@ -759,7 +928,11 @@ def test_concurrent_receipts_cannot_exceed_requested_quantity(db_path: Path) -> 
                             request_line_id=line_id,
                             operation_key="rec-conc-1",
                             actor_id=2,
-                            items=[ReceiveLotInput(lot_id=lot1, quantity=8)],
+                            items=[ReceiveLotInput(
+                lot_id=lot1,
+                quantity=8,
+                expected_lot_revision=0,
+            )],
                         )
                     )
                 )
@@ -775,7 +948,11 @@ def test_concurrent_receipts_cannot_exceed_requested_quantity(db_path: Path) -> 
                             request_line_id=line_id,
                             operation_key="rec-conc-2",
                             actor_id=3,
-                            items=[ReceiveLotInput(lot_id=lot1, quantity=8)],
+                            items=[ReceiveLotInput(
+                lot_id=lot1,
+                quantity=8,
+                expected_lot_revision=0,
+            )],
                         )
                     )
                 )
@@ -810,7 +987,12 @@ def test_concurrent_cancellation_blocks_stale_receipt(db_path: Path) -> None:
             CreateReplenishmentRequest(
                 operation_key="rep-conc-can",
                 actor_id=1,
-                lines=[ReplenishmentLineInput(product_id=p1, requested_quantity=10)],
+                lines=[ReplenishmentLineInput(
+                product_id=p1,
+                requested_quantity=10,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+            )],
             )
         )
         repl1.forward_request(ForwardReplenishmentRequest(request_id=req.id, actor_id=1))
@@ -858,7 +1040,11 @@ def test_concurrent_cancellation_blocks_stale_receipt(db_path: Path) -> None:
                             request_line_id=line_id,
                             operation_key="rec-after-conc-cancel",
                             actor_id=2,
-                            items=[ReceiveLotInput(lot_id=lot1, quantity=5)],
+                            items=[ReceiveLotInput(
+                lot_id=lot1,
+                quantity=5,
+                expected_lot_revision=0,
+            )],
                         )
                     )
                 )
@@ -895,7 +1081,12 @@ def test_relational_constraints_and_non_interference_with_inventory(db_engine: E
         CreateReplenishmentRequest(
             operation_key="rep-sql-1",
             actor_id=1,
-            lines=[ReplenishmentLineInput(product_id=p1, requested_quantity=10)],
+            lines=[ReplenishmentLineInput(
+                product_id=p1,
+                requested_quantity=10,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+            )],
         )
     )
 
@@ -915,8 +1106,9 @@ def test_relational_constraints_and_non_interference_with_inventory(db_engine: E
         conn.execute(
             text(
                 "INSERT INTO replenishment_lines "
-                "(request_id, product_id, expected_base_unit, requested_quantity) "
-                "VALUES (:rid, :pid, 'comprimido', 5)"
+                "(request_id, product_id, expected_base_unit, expected_product_revision, "
+                "requested_quantity) "
+                "VALUES (:rid, :pid, 'comprimido', 0, 5)"
             ),
             {"rid": req.id, "pid": p1},
         )
@@ -927,8 +1119,9 @@ def test_relational_constraints_and_non_interference_with_inventory(db_engine: E
         conn.execute(
             text(
                 "INSERT INTO replenishment_lines "
-                "(request_id, product_id, expected_base_unit, requested_quantity) "
-                "VALUES (:rid, :pid, 'comprimido', 0)"
+                "(request_id, product_id, expected_base_unit, expected_product_revision, "
+                "requested_quantity) "
+                "VALUES (:rid, :pid, 'comprimido', 0, 0)"
             ),
             {"rid": req.id, "pid": p2},
         )
@@ -947,7 +1140,11 @@ def test_relational_constraints_and_non_interference_with_inventory(db_engine: E
             request_line_id=req.lines[0].id,
             operation_key="rec-inv-ok",
             actor_id=2,
-            items=[ReceiveLotInput(lot_id=lot1, quantity=10)],
+            items=[ReceiveLotInput(
+                lot_id=lot1,
+                quantity=10,
+                expected_lot_revision=0,
+            )],
         )
     )
     inv = inv_service.open_inventory(
@@ -978,7 +1175,7 @@ def test_fc017_rejects_receipt_linked_to_wrong_product_active_and_reversed(
 ) -> None:
     catalog, stock, repl = _make_services(db_engine)
     p_a, _ = _seed_product_with_lots(catalog, name="Produto A", lot_count=1, lot_prefix="LA")
-    _p_b, (lot_b,) = _seed_product_with_lots(
+    p_b, (lot_b,) = _seed_product_with_lots(
         catalog, name="Produto B", lot_count=1, lot_prefix="LB"
     )
 
@@ -986,7 +1183,12 @@ def test_fc017_rejects_receipt_linked_to_wrong_product_active_and_reversed(
         CreateReplenishmentRequest(
             operation_key="rep-fc017-a",
             actor_id=1,
-            lines=[ReplenishmentLineInput(product_id=p_a, requested_quantity=10)],
+            lines=[ReplenishmentLineInput(
+                product_id=p_a,
+                requested_quantity=10,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+            )],
         )
     )
     repl.forward_request(ForwardReplenishmentRequest(request_id=req_a.id, actor_id=1))
@@ -998,7 +1200,14 @@ def test_fc017_rejects_receipt_linked_to_wrong_product_active_and_reversed(
             operation_key="op-fc017-b",
             movement_type=MovementType.RECEIPT,
             actor_id=2,
-            items=[MovementItemInput(lot_id=lot_b, quantity_delta=10)],
+            items=[MovementItemInput(
+                lot_id=lot_b,
+                quantity_delta=10,
+                expected_product_id=p_b,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
         )
     )
     with db_engine.begin() as conn:
@@ -1023,7 +1232,11 @@ def test_fc017_rejects_receipt_linked_to_wrong_product_active_and_reversed(
                 request_line_id=line_a_id,
                 operation_key="op-fc017-b",
                 actor_id=2,
-                items=[ReceiveLotInput(lot_id=lot_b, quantity=10)],
+                items=[ReceiveLotInput(
+                lot_id=lot_b,
+                quantity=10,
+                expected_lot_revision=0,
+            )],
             )
         )
 
@@ -1058,7 +1271,12 @@ def test_fc018_rejects_forwarded_request_without_lines_and_forward_replay(
         CreateReplenishmentRequest(
             operation_key="rep-fc018-nolines",
             actor_id=1,
-            lines=[ReplenishmentLineInput(product_id=p1, requested_quantity=10)],
+            lines=[ReplenishmentLineInput(
+                product_id=p1,
+                requested_quantity=10,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+            )],
         )
     )
     repl.forward_request(ForwardReplenishmentRequest(request_id=req.id, actor_id=2))
@@ -1087,7 +1305,12 @@ def test_fc018_rejects_draft_or_unforwarded_cancelled_with_linked_receipts(
         CreateReplenishmentRequest(
             operation_key="rep-fc018-draft",
             actor_id=1,
-            lines=[ReplenishmentLineInput(product_id=p1, requested_quantity=10)],
+            lines=[ReplenishmentLineInput(
+                product_id=p1,
+                requested_quantity=10,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+            )],
         )
     )
     mov_id = stock.register_movement(
@@ -1095,7 +1318,14 @@ def test_fc018_rejects_draft_or_unforwarded_cancelled_with_linked_receipts(
             operation_key="op-fc018-mov",
             movement_type=MovementType.RECEIPT,
             actor_id=2,
-            items=[MovementItemInput(lot_id=lot1, quantity_delta=5)],
+            items=[MovementItemInput(
+                lot_id=lot1,
+                quantity_delta=5,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
         )
     )
     with db_engine.begin() as conn:
@@ -1129,7 +1359,12 @@ def test_fc018_rejects_draft_or_unforwarded_cancelled_with_linked_receipts(
         CreateReplenishmentRequest(
             operation_key="rep-fc018-can",
             actor_id=1,
-            lines=[ReplenishmentLineInput(product_id=p1, requested_quantity=10)],
+            lines=[ReplenishmentLineInput(
+                product_id=p1,
+                requested_quantity=10,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+            )],
         )
     )
     repl.cancel_request(
@@ -1142,7 +1377,14 @@ def test_fc018_rejects_draft_or_unforwarded_cancelled_with_linked_receipts(
             operation_key="op-fc018-mov2",
             movement_type=MovementType.RECEIPT,
             actor_id=2,
-            items=[MovementItemInput(lot_id=lot1, quantity_delta=3)],
+            items=[MovementItemInput(
+                lot_id=lot1,
+                quantity_delta=3,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
         )
     )
     with db_engine.begin() as conn:

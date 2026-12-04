@@ -340,7 +340,14 @@ def test_inactivating_product_preserves_history_and_administrative_regularizatio
             operation_key="op-inact-seed",
             movement_type=MovementType.RECEIPT,
             actor_id=1,
-            items=[MovementItemInput(lot_id=lot.id, quantity_delta=12)],
+            items=[MovementItemInput(
+                lot_id=lot.id,
+                quantity_delta=12,
+                expected_product_id=lot.product_id,
+                expected_base_unit=lot.product_base_unit,
+                expected_product_revision=lot.product_identity_revision,
+                expected_lot_revision=lot.identity_revision,
+            )],
         )
     )
 
@@ -356,7 +363,14 @@ def test_inactivating_product_preserves_history_and_administrative_regularizatio
             operation_key="op-inact-return",
             movement_type=MovementType.RETURN_OUT,
             actor_id=1,
-            items=[MovementItemInput(lot_id=lot.id, quantity_delta=-12)],
+            items=[MovementItemInput(
+                lot_id=lot.id,
+                quantity_delta=-12,
+                expected_product_id=lot.product_id,
+                expected_base_unit=lot.product_base_unit,
+                expected_product_revision=lot.product_identity_revision,
+                expected_lot_revision=lot.identity_revision,
+            )],
         )
     )
     assert stock.get_lot_balance(lot.id) == 0
@@ -437,7 +451,14 @@ def test_blocks_base_unit_change_after_movement_zero_balance_reversal_and_inacti
             operation_key="op-bu-in",
             movement_type=MovementType.RECEIPT,
             actor_id=1,
-            items=[MovementItemInput(lot_id=lot.id, quantity_delta=10)],
+            items=[MovementItemInput(
+                lot_id=lot.id,
+                quantity_delta=10,
+                expected_product_id=lot.product_id,
+                expected_base_unit=lot.product_base_unit,
+                expected_product_revision=lot.product_identity_revision,
+                expected_lot_revision=lot.identity_revision,
+            )],
         )
     )
 
@@ -453,7 +474,14 @@ def test_blocks_base_unit_change_after_movement_zero_balance_reversal_and_inacti
             operation_key="op-bu-out",
             movement_type=MovementType.INTERNAL_CONSUMPTION,
             actor_id=1,
-            items=[MovementItemInput(lot_id=lot.id, quantity_delta=-10)],
+            items=[MovementItemInput(
+                lot_id=lot.id,
+                quantity_delta=-10,
+                expected_product_id=lot.product_id,
+                expected_base_unit=lot.product_base_unit,
+                expected_product_revision=lot.product_identity_revision,
+                expected_lot_revision=lot.identity_revision,
+            )],
         )
     )
     assert stock.get_lot_balance(lot.id) == 0
@@ -619,7 +647,14 @@ def test_blocks_lot_reassignment_after_movement_even_with_zero_balance_and_rever
             operation_key="op-reass-in",
             movement_type=MovementType.RECEIPT,
             actor_id=1,
-            items=[MovementItemInput(lot_id=lot.id, quantity_delta=5)],
+            items=[MovementItemInput(
+                lot_id=lot.id,
+                quantity_delta=5,
+                expected_product_id=lot.product_id,
+                expected_base_unit=lot.product_base_unit,
+                expected_product_revision=lot.product_identity_revision,
+                expected_lot_revision=lot.identity_revision,
+            )],
         )
     )
 
@@ -715,7 +750,14 @@ def test_concurrent_movement_and_base_unit_change_serializes_and_rejects_stale_c
                         operation_key="op-conc-cat-1",
                         movement_type=MovementType.RECEIPT,
                         actor_id=1,
-                        items=[MovementItemInput(lot_id=lot.id, quantity_delta=10)],
+                        items=[MovementItemInput(
+                lot_id=lot.id,
+                quantity_delta=10,
+                expected_product_id=lot.product_id,
+                expected_base_unit=lot.product_base_unit,
+                expected_product_revision=lot.product_identity_revision,
+                expected_lot_revision=lot.identity_revision,
+            )],
                     )
                 )
                 stock_outcome.append(mov_id)

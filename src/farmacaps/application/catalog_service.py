@@ -20,7 +20,7 @@ from typing import Final, TypeGuard
 
 from sqlalchemy import Engine, select
 from sqlalchemy.exc import IntegrityError, OperationalError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from farmacaps.infrastructure.database import SQLITE_BEGIN_IMMEDIATE_OPTION
 from farmacaps.infrastructure.models import (
@@ -85,14 +85,18 @@ class ProductSnapshot:
     target_stock: int | None
     active: bool
     location: str | None
+    identity_revision: int
 
 
 @dataclass(frozen=True, slots=True)
 class LotSnapshot:
-    """Immutable read-only view of a persisted Lot."""
+    """Immutable read-only view of a persisted Lot and its product identity."""
 
     id: int
     product_id: int
+    product_base_unit: str
+    product_identity_revision: int
+    identity_revision: int
     lot_code: str | None
     manufacturer: str | None
     expiry_date: date | None
@@ -244,6 +248,7 @@ def _to_product_snapshot(product: Product) -> ProductSnapshot:
         target_stock=product.target_stock,
         active=product.active,
         location=product.location,
+        identity_revision=product.identity_revision,
     )
 
 
@@ -255,10 +260,13 @@ def _normalize_stored_utc_datetime(value: datetime | None) -> datetime | None:
     return value.astimezone(UTC)
 
 
-def _to_lot_snapshot(lot: Lot) -> LotSnapshot:
+def _to_lot_snapshot(lot: Lot, product: Product) -> LotSnapshot:
     return LotSnapshot(
         id=lot.id,
         product_id=lot.product_id,
+        product_base_unit=product.base_unit,
+        product_identity_revision=product.identity_revision,
+        identity_revision=lot.identity_revision,
         lot_code=lot.lot_code,
         manufacturer=lot.manufacturer,
         expiry_date=lot.expiry_date,
@@ -318,15 +326,17 @@ class CatalogService:
             raise
 
     def get_lot(self, lot_id: int) -> LotSnapshot:
-        """Return an immutable snapshot of an existing lot."""
+        """Return an immutable snapshot of an existing lot and its product identity."""
         if not _is_valid_positive_id(lot_id):
             raise InvalidCatalogDataError("lot_id deve ser um inteiro positivo válido.")
         try:
             with Session(self._engine) as session, session.begin():
-                lot = session.get(Lot, lot_id)
+                lot = session.scalar(
+                    select(Lot).options(selectinload(Lot.product)).where(Lot.id == lot_id)
+                )
                 if lot is None:
                     raise LotNotFoundError(f"Lote {lot_id} não encontrado.")
-                return _to_lot_snapshot(lot)
+                return _to_lot_snapshot(lot, lot.product)
         except OperationalError as exc:
             if _is_database_locked_error(exc):
                 raise DatabaseLockedError(
@@ -365,6 +375,7 @@ class CatalogService:
                 target_stock=request.target_stock,
                 active=request.active,
                 location=location,
+                identity_revision=0,
             )
             session.add(product)
             try:
@@ -411,6 +422,7 @@ class CatalogService:
                 expiry_date=request.expiry_date,
                 expiry_status=expiry_status.value,
                 received_at=received_at_utc,
+                identity_revision=0,
             )
             session.add(lot)
             try:
@@ -420,7 +432,7 @@ class CatalogService:
                     f"Lote já cadastrado para o produto {request.product_id} com o mesmo código e "
                     "fabricante."
                 ) from exc
-            snapshot = _to_lot_snapshot(lot)
+            snapshot = _to_lot_snapshot(lot, product)
 
         return snapshot
 
@@ -563,7 +575,14 @@ class CatalogService:
                     "existirem conversões de embalagem cadastradas."
                 )
 
+            if product.identity_revision >= SQLITE_INT64_MAX:
+                raise InvalidCatalogDataError(
+                    f"Revisão de identidade do produto {product.id} excederia o limite inteiro do "
+                    "SQLite."
+                )
+
             product.base_unit = new_base_unit
+            product.identity_revision += 1
             try:
                 session.flush()
             except IntegrityError as exc:
@@ -591,7 +610,7 @@ class CatalogService:
                 raise ProductNotFoundError(f"Produto {request.target_product_id} não encontrado.")
 
             if lot.product_id == target_product.id:
-                return _to_lot_snapshot(lot)
+                return _to_lot_snapshot(lot, target_product)
 
             has_movement_history = (
                 session.scalar(
@@ -612,7 +631,13 @@ class CatalogService:
                 expiry_status=ExpiryStatus(lot.expiry_status),
             )
 
+            if lot.identity_revision >= SQLITE_INT64_MAX:
+                raise InvalidCatalogDataError(
+                    f"Revisão de identidade do lote {lot.id} excederia o limite inteiro do SQLite."
+                )
+
             lot.product_id = target_product.id
+            lot.identity_revision += 1
             try:
                 session.flush()
             except IntegrityError as exc:
@@ -620,7 +645,7 @@ class CatalogService:
                     f"Não é possível reassociar o lote {request.lot_id} ao produto "
                     f"{request.target_product_id} por conflito de unicidade."
                 ) from exc
-            snapshot = _to_lot_snapshot(lot)
+            snapshot = _to_lot_snapshot(lot, target_product)
 
         return snapshot
 

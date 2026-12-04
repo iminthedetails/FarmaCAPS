@@ -117,12 +117,20 @@ class AuditIntegrityError(StockServiceError):
     """Raised when the audit event for an existing movement is missing or inconsistent."""
 
 
+class StaleCatalogError(StockServiceError):
+    """Raised when lot or product catalog identity changed since the request was prepared."""
+
+
 @dataclass(frozen=True, slots=True)
 class MovementItemInput:
-    """Single lot quantity delta within a stock movement request."""
+    """Single lot quantity delta with mandatory catalog identity preconditions."""
 
     lot_id: int
     quantity_delta: int
+    expected_product_id: int
+    expected_base_unit: str
+    expected_product_revision: int
+    expected_lot_revision: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -168,6 +176,10 @@ def _is_strict_int(value: object) -> TypeGuard[int]:
 
 def _is_valid_sqlite_positive_int(value: object) -> TypeGuard[int]:
     return _is_strict_int(value) and 1 <= value <= SQLITE_INT64_MAX
+
+
+def _is_valid_sqlite_non_negative_int(value: object) -> TypeGuard[int]:
+    return _is_strict_int(value) and 0 <= value <= SQLITE_INT64_MAX
 
 
 def _is_valid_reversible_delta(value: object) -> TypeGuard[int]:
@@ -296,6 +308,16 @@ class StockService:
                 reversal_of_id=None,
                 expected_items=requested_items,
             ):
+                lot_ids = [item.lot_id for item in items_snapshot]
+                lots_by_id = self._load_lots_with_products(session, lot_ids)
+                if not self._matches_catalog_preconditions(
+                    items_snapshot=items_snapshot,
+                    lots_by_id=lots_by_id,
+                ):
+                    raise IdempotencyConflictError(
+                        f"Chave de operação '{request.operation_key}' já utilizada com "
+                        "precondições cadastrais diferentes."
+                    )
                 self._verify_movement_audit_event(
                     session=session,
                     movement=existing,
@@ -313,6 +335,18 @@ class StockService:
 
         for item in items_snapshot:
             lot = lots_by_id[item.lot_id]
+            if not self._item_matches_catalog(item=item, lot=lot):
+                raise StaleCatalogError(
+                    f"Cadastro desatualizado para o lote {item.lot_id}: "
+                    f"esperado=(produto={item.expected_product_id}, "
+                    f"unidade='{item.expected_base_unit}', "
+                    f"rev_produto={item.expected_product_revision}, "
+                    f"rev_lote={item.expected_lot_revision}), "
+                    f"atual=(produto={lot.product_id}, "
+                    f"unidade='{lot.product.base_unit}', "
+                    f"rev_produto={lot.product.identity_revision}, "
+                    f"rev_lote={lot.identity_revision})."
+                )
             self._validate_lot_eligibility(lot=lot, movement_type=movement_type, today=today)
             projected_balance = balances_by_lot[item.lot_id] + item.quantity_delta
             if projected_balance < 0:
@@ -517,6 +551,27 @@ class StockService:
             )
 
     @staticmethod
+    def _item_matches_catalog(*, item: MovementItemInput, lot: Lot) -> bool:
+        return (
+            lot.product_id == item.expected_product_id
+            and lot.product.base_unit == item.expected_base_unit
+            and lot.product.identity_revision == item.expected_product_revision
+            and lot.identity_revision == item.expected_lot_revision
+        )
+
+    @classmethod
+    def _matches_catalog_preconditions(
+        cls,
+        *,
+        items_snapshot: tuple[MovementItemInput, ...],
+        lots_by_id: dict[int, Lot],
+    ) -> bool:
+        return all(
+            cls._item_matches_catalog(item=item, lot=lots_by_id[item.lot_id])
+            for item in items_snapshot
+        )
+
+    @staticmethod
     def _snapshot_items(items: Sequence[MovementItemInput]) -> tuple[MovementItemInput, ...]:
         if isinstance(items, (str, bytes)) or not isinstance(items, Sequence):
             raise InvalidMovementError("items deve ser uma sequência de MovementItemInput.")
@@ -525,7 +580,14 @@ class StockService:
             if not isinstance(item, MovementItemInput):
                 raise InvalidMovementError("Todos os itens devem ser MovementItemInput.")
             snapshot.append(
-                MovementItemInput(lot_id=item.lot_id, quantity_delta=item.quantity_delta)
+                MovementItemInput(
+                    lot_id=item.lot_id,
+                    quantity_delta=item.quantity_delta,
+                    expected_product_id=item.expected_product_id,
+                    expected_base_unit=item.expected_base_unit,
+                    expected_product_revision=item.expected_product_revision,
+                    expected_lot_revision=item.expected_lot_revision,
+                )
             )
         return tuple(snapshot)
 
@@ -594,6 +656,26 @@ class StockService:
                 raise InvalidMovementError(
                     "quantity_delta deve ser um inteiro estrito diferente de zero e dentro dos "
                     "limites representáveis e reversíveis do SQLite."
+                )
+
+            if not _is_valid_sqlite_positive_int(item.expected_product_id):
+                raise InvalidMovementError(
+                    "expected_product_id deve ser um inteiro positivo dentro dos limites do SQLite."
+                )
+            if (
+                not isinstance(item.expected_base_unit, str)
+                or not item.expected_base_unit.strip()
+            ):
+                raise InvalidMovementError("expected_base_unit deve ser uma string não vazia.")
+            if not _is_valid_sqlite_non_negative_int(item.expected_product_revision):
+                raise InvalidMovementError(
+                    "expected_product_revision deve ser um inteiro não negativo dentro dos "
+                    "limites do SQLite."
+                )
+            if not _is_valid_sqlite_non_negative_int(item.expected_lot_revision):
+                raise InvalidMovementError(
+                    "expected_lot_revision deve ser um inteiro não negativo dentro dos "
+                    "limites do SQLite."
                 )
 
             if movement_type in POSITIVE_MOVEMENT_TYPES and item.quantity_delta <= 0:

@@ -25,6 +25,7 @@ from farmacaps.application.stock_service import (
     IdempotencyConflictError,
     MovementItemInput,
     MovementRequest,
+    StaleCatalogError,
     StockService,
 )
 from farmacaps.infrastructure.database import SQLITE_BEGIN_IMMEDIATE_OPTION
@@ -75,16 +76,22 @@ class ReplenishmentIntegrityError(ReplenishmentServiceError):
     """Raised when linked ledger movements, reversals, units, or audit events are inconsistent."""
 
 
+class StaleReplenishmentCatalogError(ReplenishmentIntegrityError):
+    """Raised when product or lot catalog identity changed relative to replenishment expectations."""
+
+
 class ReplenishmentDatabaseLockedError(ReplenishmentServiceError):
     """Raised when SQLite cannot acquire a lock within the configured busy timeout."""
 
 
 @dataclass(frozen=True, slots=True)
 class ReplenishmentLineInput:
-    """Product and requested base-unit quantity for a replenishment line."""
+    """Product, requested quantity, and mandatory catalog preconditions for a line."""
 
     product_id: int
     requested_quantity: int
+    expected_base_unit: str
+    expected_product_revision: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,10 +118,11 @@ class ForwardReplenishmentRequest:
 
 @dataclass(frozen=True, slots=True)
 class ReceiveLotInput:
-    """Single lot quantity received against a replenishment line."""
+    """Single lot quantity received against a replenishment line with lot revision."""
 
     lot_id: int
     quantity: int
+    expected_lot_revision: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -165,6 +173,7 @@ class ReplenishmentLineSnapshot:
     request_id: int
     product_id: int
     expected_base_unit: str
+    expected_product_revision: int
     requested_quantity: int
     received_quantity: int
     unfulfilled_quantity: int
@@ -201,6 +210,10 @@ def _is_strict_int(value: object) -> TypeGuard[int]:
 
 def _is_valid_positive_int(value: object) -> TypeGuard[int]:
     return _is_strict_int(value) and 1 <= value <= SQLITE_INT64_MAX
+
+
+def _is_valid_non_negative_int(value: object) -> TypeGuard[int]:
+    return _is_strict_int(value) and 0 <= value <= SQLITE_INT64_MAX
 
 
 def _is_database_locked_error(exc: OperationalError) -> bool:
@@ -318,11 +331,16 @@ class ReplenishmentService:
 
                 total_pending = 0
                 for line in lines:
-                    if line.expected_base_unit != product.base_unit:
-                        raise ReplenishmentIntegrityError(
-                            f"Unidade básica incompatível na linha {line.id} do produto "
-                            f"{product_id}: esperada='{line.expected_base_unit}', "
-                            f"atual='{product.base_unit}'."
+                    if (
+                        line.expected_base_unit != product.base_unit
+                        or line.expected_product_revision != product.identity_revision
+                    ):
+                        raise StaleReplenishmentCatalogError(
+                            f"Cadastro do produto {product_id} incompatível com a linha "
+                            f"{line.id}: esperado=(unidade='{line.expected_base_unit}', "
+                            f"rev={line.expected_product_revision}), "
+                            f"atual=(unidade='{product.base_unit}', "
+                            f"rev={product.identity_revision})."
                         )
                     line_snap = self._build_line_snapshot(
                         session=session,
@@ -351,7 +369,13 @@ class ReplenishmentService:
         )
         lines_snapshot = self._snapshot_request_lines(request.lines)
         expected_lines_set = frozenset(
-            (ln.product_id, ln.requested_quantity) for ln in lines_snapshot
+            (
+                ln.product_id,
+                ln.requested_quantity,
+                ln.expected_base_unit,
+                ln.expected_product_revision,
+            )
+            for ln in lines_snapshot
         )
 
         with self._immediate_write_session() as session:
@@ -366,7 +390,13 @@ class ReplenishmentService:
             )
             if existing is not None:
                 existing_lines_set = frozenset(
-                    (ln.product_id, ln.requested_quantity) for ln in existing.lines
+                    (
+                        ln.product_id,
+                        ln.requested_quantity,
+                        ln.expected_base_unit,
+                        ln.expected_product_revision,
+                    )
+                    for ln in existing.lines
                 )
                 if (
                     existing.created_by_id == request.actor_id
@@ -380,6 +410,19 @@ class ReplenishmentService:
 
             product_ids = [ln.product_id for ln in lines_snapshot]
             products_by_id = self._load_active_products(session, product_ids)
+            for ln in lines_snapshot:
+                product = products_by_id[ln.product_id]
+                if (
+                    product.base_unit != ln.expected_base_unit
+                    or product.identity_revision != ln.expected_product_revision
+                ):
+                    raise StaleReplenishmentCatalogError(
+                        f"Cadastro desatualizado para o produto {product.id}: "
+                        f"esperado=(unidade='{ln.expected_base_unit}', "
+                        f"rev={ln.expected_product_revision}), "
+                        f"atual=(unidade='{product.base_unit}', "
+                        f"rev={product.identity_revision})."
+                    )
 
             req_row = ReplenishmentRequest(
                 operation_key=operation_key,
@@ -392,12 +435,12 @@ class ReplenishmentService:
             session.flush()
 
             for ln in lines_snapshot:
-                product = products_by_id[ln.product_id]
                 session.add(
                     ReplenishmentLine(
                         request_id=req_row.id,
-                        product_id=product.id,
-                        expected_base_unit=product.base_unit,
+                        product_id=ln.product_id,
+                        expected_base_unit=ln.expected_base_unit,
+                        expected_product_revision=ln.expected_product_revision,
                         requested_quantity=ln.requested_quantity,
                     )
                 )
@@ -440,15 +483,21 @@ class ReplenishmentService:
 
             self._validate_request_historical_consistency(req_row)
 
-            # Revalidate product existence, active status, and base_unit consistency.
+            # Revalidate product existence, active status, base_unit, and identity_revision.
             product_ids = [ln.product_id for ln in req_row.lines]
             products_by_id = self._load_active_products(session, product_ids)
             for ln in req_row.lines:
                 product = products_by_id[ln.product_id]
-                if product.base_unit != ln.expected_base_unit:
-                    raise ReplenishmentIntegrityError(
-                        f"Unidade básica do produto {product.id} divergiu desde o rascunho: "
-                        f"esperada='{ln.expected_base_unit}', atual='{product.base_unit}'."
+                if (
+                    product.base_unit != ln.expected_base_unit
+                    or product.identity_revision != ln.expected_product_revision
+                ):
+                    raise StaleReplenishmentCatalogError(
+                        f"Cadastro do produto {product.id} divergiu desde o rascunho: "
+                        f"esperado=(unidade='{ln.expected_base_unit}', "
+                        f"rev={ln.expected_product_revision}), "
+                        f"atual=(unidade='{product.base_unit}', "
+                        f"rev={product.identity_revision})."
                     )
 
             req_row.status = ReplenishmentStatus.FORWARDED.value
@@ -509,6 +558,17 @@ class ReplenishmentService:
                         f"Chave de operação '{operation_key}' já utilizada com conteúdo diferente."
                     )
 
+                replay_lot_ids = [i.lot_id for i in items_snapshot]
+                replay_lots = session.scalars(select(Lot).where(Lot.id.in_(replay_lot_ids))).all()
+                replay_lots_by_id = {lot.id: lot for lot in replay_lots}
+                for item in items_snapshot:
+                    lot = replay_lots_by_id.get(item.lot_id)
+                    if lot is None or lot.identity_revision != item.expected_lot_revision:
+                        raise ReplenishmentConflictError(
+                            f"Chave de operação '{operation_key}' já utilizada com revisão de "
+                            "lote diferente."
+                        )
+
                 try:
                     self._stock_service._verify_movement_audit_event(
                         session=session,
@@ -552,10 +612,16 @@ class ReplenishmentService:
                     "recebimentos."
                 )
 
-            if line.product.base_unit != line.expected_base_unit:
-                raise ReplenishmentIntegrityError(
-                    f"Unidade básica do produto {line.product_id} incompatível com a solicitação: "
-                    f"esperada='{line.expected_base_unit}', atual='{line.product.base_unit}'."
+            if (
+                line.product.base_unit != line.expected_base_unit
+                or line.product.identity_revision != line.expected_product_revision
+            ):
+                raise StaleReplenishmentCatalogError(
+                    f"Cadastro do produto {line.product_id} incompatível com a solicitação: "
+                    f"esperado=(unidade='{line.expected_base_unit}', "
+                    f"rev={line.expected_product_revision}), "
+                    f"atual=(unidade='{line.product.base_unit}', "
+                    f"rev={line.product.identity_revision})."
                 )
 
             # 3. Compute net pending quantity and validate no excess receipt.
@@ -571,18 +637,23 @@ class ReplenishmentService:
                     f"({line_snap.pending_quantity}) na linha {line.id}."
                 )
 
-            # 4. Validate all lots exist and belong to the requested product.
+            # 4. Validate all lots exist, belong to the requested product, and match revision.
             lot_ids = [i.lot_id for i in items_snapshot]
             lots = session.scalars(select(Lot).where(Lot.id.in_(lot_ids))).all()
             lots_by_id = {lot.id: lot for lot in lots}
-            for lot_id in lot_ids:
-                lot = lots_by_id.get(lot_id)
+            for item in items_snapshot:
+                lot = lots_by_id.get(item.lot_id)
                 if lot is None:
-                    raise ReplenishmentLotNotFoundError(f"Lote {lot_id} não encontrado.")
+                    raise ReplenishmentLotNotFoundError(f"Lote {item.lot_id} não encontrado.")
                 if lot.product_id != line.product_id:
                     raise InvalidReplenishmentError(
-                        f"Lote {lot_id} pertence ao produto {lot.product_id}, mas a linha "
+                        f"Lote {item.lot_id} pertence ao produto {lot.product_id}, mas a linha "
                         f"{line.id} solicita o produto {line.product_id}."
+                    )
+                if lot.identity_revision != item.expected_lot_revision:
+                    raise StaleReplenishmentCatalogError(
+                        f"Revisão de lote desatualizada para o lote {item.lot_id}: "
+                        f"esperada={item.expected_lot_revision}, atual={lot.identity_revision}."
                     )
 
             # 5. Register RECEIPT + AuditEvent + ReplenishmentReceipt atomically.
@@ -595,7 +666,14 @@ class ReplenishmentService:
                         actor_id=request.actor_id,
                         document_reference=document_reference,
                         items=tuple(
-                            MovementItemInput(lot_id=i.lot_id, quantity_delta=i.quantity)
+                            MovementItemInput(
+                                lot_id=i.lot_id,
+                                quantity_delta=i.quantity,
+                                expected_product_id=line.product_id,
+                                expected_base_unit=line.expected_base_unit,
+                                expected_product_revision=line.expected_product_revision,
+                                expected_lot_revision=i.expected_lot_revision,
+                            )
                             for i in items_snapshot
                         ),
                     ),
@@ -604,6 +682,10 @@ class ReplenishmentService:
             except IdempotencyConflictError as exc:
                 raise ReplenishmentConflictError(
                     f"Colisão de chave de operação '{operation_key}' ao registrar recebimento."
+                ) from exc
+            except StaleCatalogError as exc:
+                raise StaleReplenishmentCatalogError(
+                    f"Cadastro desatualizado ao registrar recebimento '{operation_key}'."
                 ) from exc
 
             session.add(
@@ -685,10 +767,20 @@ class ReplenishmentService:
                 raise InvalidReplenishmentError(
                     "requested_quantity deve ser um inteiro positivo dentro dos limites do SQLite."
                 )
+            expected_base_unit = _require_non_empty_text(
+                ln.expected_base_unit, "expected_base_unit"
+            )
+            if not _is_valid_non_negative_int(ln.expected_product_revision):
+                raise InvalidReplenishmentError(
+                    "expected_product_revision deve ser um inteiro não negativo dentro dos "
+                    "limites do SQLite."
+                )
             snapshot.append(
                 ReplenishmentLineInput(
                     product_id=ln.product_id,
                     requested_quantity=ln.requested_quantity,
+                    expected_base_unit=expected_base_unit,
+                    expected_product_revision=ln.expected_product_revision,
                 )
             )
         return tuple(snapshot)
@@ -716,7 +808,18 @@ class ReplenishmentService:
                 raise InvalidReplenishmentError(
                     "quantity deve ser um inteiro positivo dentro dos limites do SQLite."
                 )
-            snapshot.append(ReceiveLotInput(lot_id=item.lot_id, quantity=item.quantity))
+            if not _is_valid_non_negative_int(item.expected_lot_revision):
+                raise InvalidReplenishmentError(
+                    "expected_lot_revision deve ser um inteiro não negativo dentro dos limites "
+                    "do SQLite."
+                )
+            snapshot.append(
+                ReceiveLotInput(
+                    lot_id=item.lot_id,
+                    quantity=item.quantity,
+                    expected_lot_revision=item.expected_lot_revision,
+                )
+            )
         return tuple(snapshot)
 
     @staticmethod
@@ -870,11 +973,16 @@ class ReplenishmentService:
                         f"{lot.product_id}, incompatível com a linha {line.id} (produto "
                         f"{line.product_id})."
                     )
-                if lot.product.base_unit != line.expected_base_unit:
+                if (
+                    lot.product.base_unit != line.expected_base_unit
+                    or lot.product.identity_revision != line.expected_product_revision
+                ):
                     raise ReplenishmentIntegrityError(
-                        f"Recebimento {movement.id} possui unidade básica "
-                        f"'{lot.product.base_unit}' incompatível com a linha {line.id} "
-                        f"('{line.expected_base_unit}')."
+                        f"Recebimento {movement.id} possui cadastro "
+                        f"(unidade='{lot.product.base_unit}', rev={lot.product.identity_revision}) "
+                        f"incompatível com a linha {line.id} "
+                        f"(unidade='{line.expected_base_unit}', "
+                        f"rev={line.expected_product_revision})."
                     )
                 receipt_qty += int(item.quantity_delta)
 
@@ -946,6 +1054,7 @@ class ReplenishmentService:
             request_id=line.request_id,
             product_id=line.product_id,
             expected_base_unit=line.expected_base_unit,
+            expected_product_revision=line.expected_product_revision,
             requested_quantity=line.requested_quantity,
             received_quantity=net_received,
             unfulfilled_quantity=unfulfilled,

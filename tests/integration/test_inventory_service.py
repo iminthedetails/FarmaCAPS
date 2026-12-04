@@ -133,8 +133,22 @@ def test_open_inventory_captures_balances_watermarks_utc_and_preserves_unselecte
             movement_type=MovementType.RECEIPT,
             actor_id=1,
             items=[
-                MovementItemInput(lot_id=lot1, quantity_delta=25),
-                MovementItemInput(lot_id=lot_unselected, quantity_delta=40),
+                MovementItemInput(
+                lot_id=lot1,
+                quantity_delta=25,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            ),
+                MovementItemInput(
+                lot_id=lot_unselected,
+                quantity_delta=40,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            ),
             ],
         )
     )
@@ -204,7 +218,14 @@ def test_open_inventory_idempotent_without_recapturing_balances_and_conflict(
             operation_key="op-idem-seed",
             movement_type=MovementType.RECEIPT,
             actor_id=1,
-            items=[MovementItemInput(lot_id=lot1, quantity_delta=10)],
+            items=[MovementItemInput(
+                lot_id=lot1,
+                quantity_delta=10,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
         )
     )
 
@@ -218,7 +239,14 @@ def test_open_inventory_idempotent_without_recapturing_balances_and_conflict(
             operation_key="op-idem-after",
             movement_type=MovementType.RECEIPT,
             actor_id=1,
-            items=[MovementItemInput(lot_id=lot1, quantity_delta=5)],
+            items=[MovementItemInput(
+                lot_id=lot1,
+                quantity_delta=5,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
         )
     )
 
@@ -255,7 +283,14 @@ def test_record_count_distinguishes_zero_from_null_and_rejects_invalid_quantitie
             operation_key="op-cnt-seed",
             movement_type=MovementType.RECEIPT,
             actor_id=1,
-            items=[MovementItemInput(lot_id=lot1, quantity_delta=5)],
+            items=[MovementItemInput(
+                lot_id=lot1,
+                quantity_delta=5,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
         )
     )
 
@@ -335,7 +370,14 @@ def test_approve_without_discrepancies_generates_no_movements(db_engine: Engine)
             operation_key="op-nodiff-seed",
             movement_type=MovementType.RECEIPT,
             actor_id=1,
-            items=[MovementItemInput(lot_id=lot1, quantity_delta=10)],
+            items=[MovementItemInput(
+                lot_id=lot1,
+                quantity_delta=10,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
         )
     )
 
@@ -374,9 +416,30 @@ def test_approve_positive_only_negative_only_and_both_signs_with_audit(
             movement_type=MovementType.RECEIPT,
             actor_id=1,
             items=[
-                MovementItemInput(lot_id=lot_pos, quantity_delta=10),
-                MovementItemInput(lot_id=lot_neg, quantity_delta=20),
-                MovementItemInput(lot_id=lot_same, quantity_delta=15),
+                MovementItemInput(
+                lot_id=lot_pos,
+                quantity_delta=10,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            ),
+                MovementItemInput(
+                lot_id=lot_neg,
+                quantity_delta=20,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            ),
+                MovementItemInput(
+                lot_id=lot_same,
+                quantity_delta=15,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            ),
             ],
         )
     )
@@ -504,8 +567,22 @@ def test_stale_detection_on_balance_change_and_net_zero_history_change(
             movement_type=MovementType.RECEIPT,
             actor_id=1,
             items=[
-                MovementItemInput(lot_id=lot1, quantity_delta=10),
-                MovementItemInput(lot_id=lot2, quantity_delta=10),
+                MovementItemInput(
+                lot_id=lot1,
+                quantity_delta=10,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            ),
+                MovementItemInput(
+                lot_id=lot2,
+                quantity_delta=10,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            ),
             ],
         )
     )
@@ -522,7 +599,14 @@ def test_stale_detection_on_balance_change_and_net_zero_history_change(
             operation_key="op-stale-chg",
             movement_type=MovementType.RECEIPT,
             actor_id=1,
-            items=[MovementItemInput(lot_id=lot1, quantity_delta=5)],
+            items=[MovementItemInput(
+                lot_id=lot1,
+                quantity_delta=5,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
         )
     )
     with pytest.raises(StaleInventoryError):
@@ -548,7 +632,14 @@ def test_stale_detection_on_balance_change_and_net_zero_history_change(
             operation_key="op-stale-net0",
             movement_type=MovementType.RECEIPT,
             actor_id=1,
-            items=[MovementItemInput(lot_id=lot2, quantity_delta=4)],
+            items=[MovementItemInput(
+                lot_id=lot2,
+                quantity_delta=4,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
         )
     )
     stock.reverse_movement(
@@ -635,8 +726,22 @@ def test_rollback_on_second_adjustment_failure_and_audit_failure(db_engine: Engi
             movement_type=MovementType.RECEIPT,
             actor_id=1,
             items=[
-                MovementItemInput(lot_id=lot_pos, quantity_delta=10),
-                MovementItemInput(lot_id=lot_neg, quantity_delta=10),
+                MovementItemInput(
+                lot_id=lot_pos,
+                quantity_delta=10,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            ),
+                MovementItemInput(
+                lot_id=lot_neg,
+                quantity_delta=10,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            ),
             ],
         )
     )
@@ -745,7 +850,14 @@ def test_rollback_on_commit_lock_failure_during_approval(db_path: Path) -> None:
                 operation_key="op-cm-seed",
                 movement_type=MovementType.RECEIPT,
                 actor_id=1,
-                items=[MovementItemInput(lot_id=lot1, quantity_delta=10)],
+                items=[MovementItemInput(
+                lot_id=lot1,
+                quantity_delta=10,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
             )
         )
         inv = inventory_r.open_inventory(
@@ -806,7 +918,14 @@ def test_idempotent_approval_replay_ignores_later_stock_changes_and_detects_tamp
             operation_key="op-rep-seed",
             movement_type=MovementType.RECEIPT,
             actor_id=1,
-            items=[MovementItemInput(lot_id=lot1, quantity_delta=10)],
+            items=[MovementItemInput(
+                lot_id=lot1,
+                quantity_delta=10,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
         )
     )
     inv = inventory.open_inventory(
@@ -835,7 +954,14 @@ def test_idempotent_approval_replay_ignores_later_stock_changes_and_detects_tamp
             operation_key="op-after-app",
             movement_type=MovementType.INTERNAL_CONSUMPTION,
             actor_id=1,
-            items=[MovementItemInput(lot_id=lot1, quantity_delta=-5)],
+            items=[MovementItemInput(
+                lot_id=lot1,
+                quantity_delta=-5,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
         )
     )
     replayed = inventory.approve_inventory(app_req)
@@ -882,14 +1008,21 @@ def test_first_approval_rejects_collision_with_external_movement_key(db_engine: 
 
     # Pre-insert an external movement using the exact adjustment_in key of this inventory
     # on an unrelated lot so lot1's own watermark is untouched, proving collision rejection.
-    _, (other_lot,) = _seed_lots(catalog, count=1, name="Outro")
+    other_product_id, (other_lot,) = _seed_lots(catalog, count=1, name="Outro")
     stock.register_movement(
         MovementRequest(
             operation_key=f"inventory:{inv.id}:adjustment_in",
             movement_type=MovementType.ADJUSTMENT_IN,
             actor_id=1,
             reason="Movimentação externa colidente",
-            items=[MovementItemInput(lot_id=other_lot, quantity_delta=5)],
+            items=[MovementItemInput(
+                lot_id=other_lot,
+                quantity_delta=5,
+                expected_product_id=other_product_id,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
         )
     )
 
@@ -1047,7 +1180,14 @@ def test_concurrent_movement_blocks_stale_inventory_approval(db_path: Path) -> N
                             operation_key="op-conc-inv-race",
                             movement_type=MovementType.RECEIPT,
                             actor_id=1,
-                            items=[MovementItemInput(lot_id=lot1, quantity_delta=3)],
+                            items=[MovementItemInput(
+                lot_id=lot1,
+                quantity_delta=3,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
                         )
                     )
                 )
@@ -1194,8 +1334,8 @@ def test_relational_constraints_via_direct_sql(db_engine: Engine) -> None:
             text(
                 "INSERT INTO inventory_lines "
                 "(inventory_id, lot_id, expected_product_id, expected_base_unit, "
-                "expected_quantity) "
-                "VALUES (:iid, :lid, :pid, 'comprimido', 0)"
+                "expected_product_revision, expected_lot_revision, expected_quantity) "
+                "VALUES (:iid, :lid, :pid, 'comprimido', 0, 0, 0)"
             ),
             {"iid": inv.id, "lid": lot1, "pid": product_id},
         )

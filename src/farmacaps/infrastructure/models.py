@@ -67,6 +67,10 @@ class Product(Base):
             "min_stock IS NULL OR target_stock IS NULL OR target_stock >= min_stock",
             name="products_target_gte_min",
         ),
+        CheckConstraint(
+            "typeof(identity_revision) = 'integer' AND identity_revision >= 0",
+            name="products_identity_revision_non_negative_int",
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -83,6 +87,9 @@ class Product(Base):
         Boolean, nullable=False, default=True, server_default=text("1")
     )
     location: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    identity_revision: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=text("0")
+    )
 
     conversions: Mapped[list["ProductConversion"]] = relationship(
         back_populates="product",
@@ -154,6 +161,10 @@ class Lot(Base):
             "(expiry_status IN ('UNKNOWN', 'NOT_APPLICABLE') AND expiry_date IS NULL)",
             name="lots_expiry_status_date_consistency",
         ),
+        CheckConstraint(
+            "typeof(identity_revision) = 'integer' AND identity_revision >= 0",
+            name="lots_identity_revision_non_negative_int",
+        ),
         Index("ix_lots_product_id_expiry_date", "product_id", "expiry_date"),
         Index(
             "uq_lots_product_lot_manufacturer_confirmed",
@@ -175,6 +186,9 @@ class Lot(Base):
     expiry_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     expiry_status: Mapped[str] = mapped_column(String(20), nullable=False)
     received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    identity_revision: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=text("0")
+    )
 
     product: Mapped["Product"] = relationship(back_populates="lots")
 
@@ -605,6 +619,14 @@ class InventoryLine(Base):
             "AND counted_at IS NOT NULL)",
             name="inventory_lines_count_fields_consistency",
         ),
+        CheckConstraint(
+            "typeof(expected_product_revision) = 'integer' AND expected_product_revision >= 0",
+            name="inventory_lines_expected_product_revision_non_negative_int",
+        ),
+        CheckConstraint(
+            "typeof(expected_lot_revision) = 'integer' AND expected_lot_revision >= 0",
+            name="inventory_lines_expected_lot_revision_non_negative_int",
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -633,6 +655,8 @@ class InventoryLine(Base):
         nullable=False,
     )
     expected_base_unit: Mapped[str] = mapped_column(String(50), nullable=False)
+    expected_product_revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    expected_lot_revision: Mapped[int] = mapped_column(Integer, nullable=False)
     expected_quantity: Mapped[int] = mapped_column(Integer, nullable=False)
     expected_last_movement_item_id: Mapped[int | None] = mapped_column(
         ForeignKey(
@@ -762,6 +786,10 @@ class ReplenishmentLine(Base):
             name="replenishment_lines_expected_base_unit_not_empty",
         ),
         CheckConstraint(
+            "typeof(expected_product_revision) = 'integer' AND expected_product_revision >= 0",
+            name="replenishment_lines_expected_product_revision_non_negative_int",
+        ),
+        CheckConstraint(
             "typeof(requested_quantity) = 'integer' AND requested_quantity > 0",
             name="replenishment_lines_requested_quantity_pos_int",
         ),
@@ -785,6 +813,7 @@ class ReplenishmentLine(Base):
         nullable=False,
     )
     expected_base_unit: Mapped[str] = mapped_column(String(50), nullable=False)
+    expected_product_revision: Mapped[int] = mapped_column(Integer, nullable=False)
     requested_quantity: Mapped[int] = mapped_column(Integer, nullable=False)
 
     request: Mapped["ReplenishmentRequest"] = relationship(back_populates="lines")

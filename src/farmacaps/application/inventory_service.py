@@ -88,6 +88,8 @@ class InventoryLineSnapshot:
     lot_id: int
     expected_product_id: int
     expected_base_unit: str
+    expected_product_revision: int
+    expected_lot_revision: int
     expected_quantity: int
     expected_last_movement_item_id: int | None
     counted_quantity: int | None
@@ -216,6 +218,8 @@ def _to_line_snapshot(line: InventoryLine) -> InventoryLineSnapshot:
         lot_id=line.lot_id,
         expected_product_id=line.expected_product_id,
         expected_base_unit=line.expected_base_unit,
+        expected_product_revision=line.expected_product_revision,
+        expected_lot_revision=line.expected_lot_revision,
         expected_quantity=line.expected_quantity,
         expected_last_movement_item_id=line.expected_last_movement_item_id,
         counted_quantity=line.counted_quantity,
@@ -362,6 +366,8 @@ class InventoryService:
                     lot_id=lot_id,
                     expected_product_id=lot.product_id,
                     expected_base_unit=lot.product.base_unit,
+                    expected_product_revision=lot.product.identity_revision,
+                    expected_lot_revision=lot.identity_revision,
                     expected_quantity=expected_qty,
                     expected_last_movement_item_id=watermarks_by_lot[lot_id],
                     counted_quantity=None,
@@ -411,6 +417,19 @@ class InventoryService:
             if target_line is None:
                 raise InvalidInventoryError(
                     f"Lote {request.lot_id} não pertence ao inventário {inventory.id}."
+                )
+
+            lots_by_id = self._load_lots_with_products(session, [target_line.lot_id])
+            lot = lots_by_id[target_line.lot_id]
+            if (
+                lot.product_id != target_line.expected_product_id
+                or lot.product.base_unit != target_line.expected_base_unit
+                or lot.product.identity_revision != target_line.expected_product_revision
+                or lot.identity_revision != target_line.expected_lot_revision
+            ):
+                raise StaleInventoryError(
+                    f"Cadastro desatualizado para o lote {target_line.lot_id} no inventário "
+                    f"{inventory.id}; cancele este inventário e abra nova conferência."
                 )
 
             if inventory.count_revision >= SQLITE_INT64_MAX:
@@ -488,7 +507,7 @@ class InventoryService:
                         f"Justificativa obrigatória para divergência no lote {line.lot_id}."
                     )
 
-            # Revalidate all lots against opening snapshot (balance, watermark, product, unit).
+            # Revalidate all lots against opening snapshot (balance, watermark, catalog identity).
             lot_ids = [line.lot_id for line in inventory.lines]
             lots_by_id = self._load_lots_with_products(session, lot_ids)
             balances_by_lot, watermarks_by_lot = self._load_balances_and_watermarks(
@@ -508,6 +527,8 @@ class InventoryService:
                     or current_watermark != line.expected_last_movement_item_id
                     or lot.product_id != line.expected_product_id
                     or lot.product.base_unit != line.expected_base_unit
+                    or lot.product.identity_revision != line.expected_product_revision
+                    or lot.identity_revision != line.expected_lot_revision
                 ):
                     raise StaleInventoryError(
                         f"Inventário {inventory.id} está desatualizado para o lote {line.lot_id}; "
@@ -517,9 +538,27 @@ class InventoryService:
                 assert line.counted_quantity is not None
                 delta = line.counted_quantity - line.expected_quantity
                 if delta > 0:
-                    pos_items.append(MovementItemInput(lot_id=line.lot_id, quantity_delta=delta))
+                    pos_items.append(
+                        MovementItemInput(
+                            lot_id=line.lot_id,
+                            quantity_delta=delta,
+                            expected_product_id=line.expected_product_id,
+                            expected_base_unit=line.expected_base_unit,
+                            expected_product_revision=line.expected_product_revision,
+                            expected_lot_revision=line.expected_lot_revision,
+                        )
+                    )
                 elif delta < 0:
-                    neg_items.append(MovementItemInput(lot_id=line.lot_id, quantity_delta=delta))
+                    neg_items.append(
+                        MovementItemInput(
+                            lot_id=line.lot_id,
+                            quantity_delta=delta,
+                            expected_product_id=line.expected_product_id,
+                            expected_base_unit=line.expected_base_unit,
+                            expected_product_revision=line.expected_product_revision,
+                            expected_lot_revision=line.expected_lot_revision,
+                        )
+                    )
 
             adjustment_in_id: int | None = None
             adjustment_out_id: int | None = None

@@ -156,7 +156,14 @@ def test_write_uses_begin_immediate_and_read_uses_begin(db_engine: Engine) -> No
                 operation_key="op-begin-check",
                 movement_type=MovementType.RECEIPT,
                 actor_id=1,
-                items=[MovementItemInput(lot_id=lot_id, quantity_delta=10)],
+                items=[MovementItemInput(
+                lot_id=lot_id,
+                quantity_delta=10,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
             )
         )
     finally:
@@ -180,7 +187,14 @@ def test_valid_inflow_outflow_and_balance_calculation(db_engine: Engine) -> None
             movement_type=MovementType.RECEIPT,
             actor_id=1,
             document_reference="NF-100",
-            items=[MovementItemInput(lot_id=lot_id, quantity_delta=50)],
+            items=[MovementItemInput(
+                lot_id=lot_id,
+                quantity_delta=50,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
         )
     )
     assert service.get_lot_balance(lot_id) == 50
@@ -190,7 +204,14 @@ def test_valid_inflow_outflow_and_balance_calculation(db_engine: Engine) -> None
             operation_key="op-out-1",
             movement_type=MovementType.INTERNAL_CONSUMPTION,
             actor_id=2,
-            items=[MovementItemInput(lot_id=lot_id, quantity_delta=-12)],
+            items=[MovementItemInput(
+                lot_id=lot_id,
+                quantity_delta=-12,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
         )
     )
     assert in_id != out_id
@@ -220,7 +241,14 @@ def test_nonexistent_lot_raises_error_for_balance_and_movement(db_engine: Engine
                 operation_key="op-missing-lot",
                 movement_type=MovementType.RECEIPT,
                 actor_id=1,
-                items=[MovementItemInput(lot_id=99999, quantity_delta=10)],
+                items=[MovementItemInput(
+                lot_id=99999,
+                quantity_delta=10,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
             )
         )
 
@@ -250,7 +278,14 @@ def test_rejects_zero_fractional_or_boolean_quantity(
                 operation_key="op-bad-qty",
                 movement_type=MovementType.RECEIPT,
                 actor_id=1,
-                items=[MovementItemInput(lot_id=lot_id, quantity_delta=bad_delta)],
+                items=[MovementItemInput(
+                lot_id=lot_id,
+                quantity_delta=bad_delta,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
             )
         )
 
@@ -265,8 +300,22 @@ def test_rejects_duplicate_lots_in_same_movement(db_engine: Engine) -> None:
                 movement_type=MovementType.RECEIPT,
                 actor_id=1,
                 items=[
-                    MovementItemInput(lot_id=lot_id, quantity_delta=5),
-                    MovementItemInput(lot_id=lot_id, quantity_delta=3),
+                    MovementItemInput(
+                lot_id=lot_id,
+                quantity_delta=5,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            ),
+                    MovementItemInput(
+                lot_id=lot_id,
+                quantity_delta=3,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            ),
                 ],
             )
         )
@@ -295,7 +344,14 @@ def test_rejects_incompatible_sign_unknown_or_direct_reversal(
                 movement_type=movement_type,
                 actor_id=1,
                 reason=reason,
-                items=[MovementItemInput(lot_id=lot_id, quantity_delta=delta)],
+                items=[MovementItemInput(
+                lot_id=lot_id,
+                quantity_delta=delta,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
             )
         )
 
@@ -308,7 +364,14 @@ def test_rejects_insufficient_stock(db_engine: Engine) -> None:
             operation_key="op-seed-10",
             movement_type=MovementType.RECEIPT,
             actor_id=1,
-            items=[MovementItemInput(lot_id=lot_id, quantity_delta=10)],
+            items=[MovementItemInput(
+                lot_id=lot_id,
+                quantity_delta=10,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
         )
     )
 
@@ -318,7 +381,14 @@ def test_rejects_insufficient_stock(db_engine: Engine) -> None:
                 operation_key="op-overdraw",
                 movement_type=MovementType.INTERNAL_CONSUMPTION,
                 actor_id=1,
-                items=[MovementItemInput(lot_id=lot_id, quantity_delta=-11)],
+                items=[MovementItemInput(
+                lot_id=lot_id,
+                quantity_delta=-11,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
             )
         )
 
@@ -336,8 +406,22 @@ def test_multi_lot_movement_and_all_or_nothing_validation(db_engine: Engine) -> 
             movement_type=MovementType.RECEIPT,
             actor_id=1,
             items=[
-                MovementItemInput(lot_id=lot1_id, quantity_delta=20),
-                MovementItemInput(lot_id=lot2_id, quantity_delta=5),
+                MovementItemInput(
+                lot_id=lot1_id,
+                quantity_delta=20,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            ),
+                MovementItemInput(
+                lot_id=lot2_id,
+                quantity_delta=5,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            ),
             ],
         )
     )
@@ -352,8 +436,22 @@ def test_multi_lot_movement_and_all_or_nothing_validation(db_engine: Engine) -> 
                 movement_type=MovementType.INTERNAL_CONSUMPTION,
                 actor_id=1,
                 items=[
-                    MovementItemInput(lot_id=lot1_id, quantity_delta=-10),
-                    MovementItemInput(lot_id=lot2_id, quantity_delta=-6),
+                    MovementItemInput(
+                lot_id=lot1_id,
+                quantity_delta=-10,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            ),
+                    MovementItemInput(
+                lot_id=lot2_id,
+                quantity_delta=-6,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            ),
                 ],
             )
         )
@@ -399,8 +497,22 @@ def test_persistence_failure_rolls_back_entire_movement(db_engine: Engine) -> No
                     movement_type=MovementType.RECEIPT,
                     actor_id=1,
                     items=[
-                        MovementItemInput(lot_id=lot1_id, quantity_delta=10),
-                        MovementItemInput(lot_id=lot2_id, quantity_delta=15),
+                        MovementItemInput(
+                lot_id=lot1_id,
+                quantity_delta=10,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            ),
+                        MovementItemInput(
+                lot_id=lot2_id,
+                quantity_delta=15,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            ),
                     ],
                 )
             )
@@ -434,8 +546,22 @@ def test_consumption_valid_and_equal_expiry_date(db_engine: Engine) -> None:
             movement_type=MovementType.RECEIPT,
             actor_id=1,
             items=[
-                MovementItemInput(lot_id=future_lot_id, quantity_delta=10),
-                MovementItemInput(lot_id=today_lot_id, quantity_delta=10),
+                MovementItemInput(
+                lot_id=future_lot_id,
+                quantity_delta=10,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            ),
+                MovementItemInput(
+                lot_id=today_lot_id,
+                quantity_delta=10,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            ),
             ],
         )
     )
@@ -445,7 +571,14 @@ def test_consumption_valid_and_equal_expiry_date(db_engine: Engine) -> None:
             operation_key="op-consume-future",
             movement_type=MovementType.INTERNAL_CONSUMPTION,
             actor_id=1,
-            items=[MovementItemInput(lot_id=future_lot_id, quantity_delta=-3)],
+            items=[MovementItemInput(
+                lot_id=future_lot_id,
+                quantity_delta=-3,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
         )
     )
     service.register_movement(
@@ -453,7 +586,14 @@ def test_consumption_valid_and_equal_expiry_date(db_engine: Engine) -> None:
             operation_key="op-consume-today",
             movement_type=MovementType.CONSOLIDATED_DISPENSING,
             actor_id=1,
-            items=[MovementItemInput(lot_id=today_lot_id, quantity_delta=-4)],
+            items=[MovementItemInput(
+                lot_id=today_lot_id,
+                quantity_delta=-4,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
         )
     )
 
@@ -493,7 +633,14 @@ def test_consumption_rejects_ineligible_lots(
             operation_key="op-seed-ineligible",
             movement_type=MovementType.RECEIPT,
             actor_id=1,
-            items=[MovementItemInput(lot_id=lot_id, quantity_delta=10)],
+            items=[MovementItemInput(
+                lot_id=lot_id,
+                quantity_delta=10,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
         )
     )
 
@@ -503,7 +650,14 @@ def test_consumption_rejects_ineligible_lots(
                 operation_key="op-consume-ineligible",
                 movement_type=MovementType.INTERNAL_CONSUMPTION,
                 actor_id=1,
-                items=[MovementItemInput(lot_id=lot_id, quantity_delta=-1)],
+                items=[MovementItemInput(
+                lot_id=lot_id,
+                quantity_delta=-1,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
             )
         )
     assert service.get_lot_balance(lot_id) == 10
@@ -529,9 +683,30 @@ def test_expiry_disposal_valid_for_expired_and_rejected_for_valid_lot(
             movement_type=MovementType.RECEIPT,
             actor_id=1,
             items=[
-                MovementItemInput(lot_id=expired_lot_id, quantity_delta=5),
-                MovementItemInput(lot_id=valid_today_lot_id, quantity_delta=5),
-                MovementItemInput(lot_id=future_lot_id, quantity_delta=5),
+                MovementItemInput(
+                lot_id=expired_lot_id,
+                quantity_delta=5,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            ),
+                MovementItemInput(
+                lot_id=valid_today_lot_id,
+                quantity_delta=5,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            ),
+                MovementItemInput(
+                lot_id=future_lot_id,
+                quantity_delta=5,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            ),
             ],
         )
     )
@@ -542,7 +717,14 @@ def test_expiry_disposal_valid_for_expired_and_rejected_for_valid_lot(
             movement_type=MovementType.EXPIRY_DISPOSAL,
             actor_id=1,
             reason="Lote vencido descartado conforme protocolo",
-            items=[MovementItemInput(lot_id=expired_lot_id, quantity_delta=-5)],
+            items=[MovementItemInput(
+                lot_id=expired_lot_id,
+                quantity_delta=-5,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
         )
     )
     assert service.get_lot_balance(expired_lot_id) == 0
@@ -555,7 +737,14 @@ def test_expiry_disposal_valid_for_expired_and_rejected_for_valid_lot(
                     movement_type=MovementType.EXPIRY_DISPOSAL,
                     actor_id=1,
                     reason="Tentativa indevida",
-                    items=[MovementItemInput(lot_id=lot_id, quantity_delta=-1)],
+                    items=[MovementItemInput(
+                lot_id=lot_id,
+                quantity_delta=-1,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
                 )
             )
 
@@ -577,8 +766,22 @@ def test_idempotent_replay_for_inflow_outflow_and_reordered_items(
         movement_type=MovementType.RECEIPT,
         actor_id=1,
         items=[
-            MovementItemInput(lot_id=lot1_id, quantity_delta=10),
-            MovementItemInput(lot_id=lot2_id, quantity_delta=20),
+            MovementItemInput(
+                lot_id=lot1_id,
+                quantity_delta=10,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            ),
+            MovementItemInput(
+                lot_id=lot2_id,
+                quantity_delta=20,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            ),
         ],
     )
     first_in_id = service.register_movement(in_req)
@@ -589,8 +792,22 @@ def test_idempotent_replay_for_inflow_outflow_and_reordered_items(
             movement_type=MovementType.RECEIPT,
             actor_id=1,
             items=[
-                MovementItemInput(lot_id=lot2_id, quantity_delta=20),
-                MovementItemInput(lot_id=lot1_id, quantity_delta=10),
+                MovementItemInput(
+                lot_id=lot2_id,
+                quantity_delta=20,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            ),
+                MovementItemInput(
+                lot_id=lot1_id,
+                quantity_delta=10,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            ),
             ],
         )
     )
@@ -602,7 +819,14 @@ def test_idempotent_replay_for_inflow_outflow_and_reordered_items(
         operation_key="op-idem-out",
         movement_type=MovementType.INTERNAL_CONSUMPTION,
         actor_id=2,
-        items=[MovementItemInput(lot_id=lot1_id, quantity_delta=-6)],
+        items=[MovementItemInput(
+                lot_id=lot1_id,
+                quantity_delta=-6,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
     )
     first_out_id = service.register_movement(out_req)
     second_out_id = service.register_movement(out_req)
@@ -622,7 +846,14 @@ def test_idempotent_replay_succeeds_after_balance_and_expiry_change(
             operation_key="op-seed",
             movement_type=MovementType.RECEIPT,
             actor_id=1,
-            items=[MovementItemInput(lot_id=lot_id, quantity_delta=10)],
+            items=[MovementItemInput(
+                lot_id=lot_id,
+                quantity_delta=10,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
         )
     )
 
@@ -630,7 +861,14 @@ def test_idempotent_replay_succeeds_after_balance_and_expiry_change(
         operation_key="op-consume-once",
         movement_type=MovementType.INTERNAL_CONSUMPTION,
         actor_id=1,
-        items=[MovementItemInput(lot_id=lot_id, quantity_delta=-6)],
+        items=[MovementItemInput(
+                lot_id=lot_id,
+                quantity_delta=-6,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
     )
     original_id = service_day1.register_movement(consume_req)
 
@@ -640,7 +878,14 @@ def test_idempotent_replay_succeeds_after_balance_and_expiry_change(
             operation_key="op-consume-rest",
             movement_type=MovementType.INTERNAL_CONSUMPTION,
             actor_id=1,
-            items=[MovementItemInput(lot_id=lot_id, quantity_delta=-4)],
+            items=[MovementItemInput(
+                lot_id=lot_id,
+                quantity_delta=-4,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
         )
     )
     assert service_day1.get_lot_balance(lot_id) == 0
@@ -661,7 +906,14 @@ def test_idempotency_conflict_on_different_quantity_or_actor(db_engine: Engine) 
             operation_key="op-conflict",
             movement_type=MovementType.RECEIPT,
             actor_id=1,
-            items=[MovementItemInput(lot_id=lot_id, quantity_delta=10)],
+            items=[MovementItemInput(
+                lot_id=lot_id,
+                quantity_delta=10,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
         )
     )
 
@@ -671,7 +923,14 @@ def test_idempotency_conflict_on_different_quantity_or_actor(db_engine: Engine) 
                 operation_key="op-conflict",
                 movement_type=MovementType.RECEIPT,
                 actor_id=1,
-                items=[MovementItemInput(lot_id=lot_id, quantity_delta=12)],
+                items=[MovementItemInput(
+                lot_id=lot_id,
+                quantity_delta=12,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
             )
         )
 
@@ -681,7 +940,14 @@ def test_idempotency_conflict_on_different_quantity_or_actor(db_engine: Engine) 
                 operation_key="op-conflict",
                 movement_type=MovementType.RECEIPT,
                 actor_id=2,
-                items=[MovementItemInput(lot_id=lot_id, quantity_delta=10)],
+                items=[MovementItemInput(
+                lot_id=lot_id,
+                quantity_delta=10,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
             )
         )
 
@@ -704,8 +970,22 @@ def test_full_reversal_of_outflow_inflow_and_multi_lot_preserves_original(
             movement_type=MovementType.RECEIPT,
             actor_id=1,
             items=[
-                MovementItemInput(lot_id=lot1_id, quantity_delta=30),
-                MovementItemInput(lot_id=lot2_id, quantity_delta=15),
+                MovementItemInput(
+                lot_id=lot1_id,
+                quantity_delta=30,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            ),
+                MovementItemInput(
+                lot_id=lot2_id,
+                quantity_delta=15,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            ),
             ],
         )
     )
@@ -715,8 +995,22 @@ def test_full_reversal_of_outflow_inflow_and_multi_lot_preserves_original(
             movement_type=MovementType.INTERNAL_CONSUMPTION,
             actor_id=2,
             items=[
-                MovementItemInput(lot_id=lot1_id, quantity_delta=-10),
-                MovementItemInput(lot_id=lot2_id, quantity_delta=-5),
+                MovementItemInput(
+                lot_id=lot1_id,
+                quantity_delta=-10,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            ),
+                MovementItemInput(
+                lot_id=lot2_id,
+                quantity_delta=-5,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            ),
             ],
         )
     )
@@ -765,7 +1059,14 @@ def test_reversal_restrictions_and_idempotent_replay(db_engine: Engine) -> None:
             operation_key="op-in",
             movement_type=MovementType.RECEIPT,
             actor_id=1,
-            items=[MovementItemInput(lot_id=lot_id, quantity_delta=10)],
+            items=[MovementItemInput(
+                lot_id=lot_id,
+                quantity_delta=10,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
         )
     )
     out_id = service.register_movement(
@@ -773,7 +1074,14 @@ def test_reversal_restrictions_and_idempotent_replay(db_engine: Engine) -> None:
             operation_key="op-out",
             movement_type=MovementType.INTERNAL_CONSUMPTION,
             actor_id=1,
-            items=[MovementItemInput(lot_id=lot_id, quantity_delta=-4)],
+            items=[MovementItemInput(
+                lot_id=lot_id,
+                quantity_delta=-4,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
         )
     )
 
@@ -844,7 +1152,14 @@ def test_concurrent_outflows_serialize_with_begin_immediate(db_path: Path) -> No
                 operation_key="op-conc-seed",
                 movement_type=MovementType.RECEIPT,
                 actor_id=1,
-                items=[MovementItemInput(lot_id=lot_id, quantity_delta=10)],
+                items=[MovementItemInput(
+                lot_id=lot_id,
+                quantity_delta=10,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
             )
         )
 
@@ -890,7 +1205,14 @@ def test_concurrent_outflows_serialize_with_begin_immediate(db_path: Path) -> No
                         operation_key="op-conc-out-1",
                         movement_type=MovementType.INTERNAL_CONSUMPTION,
                         actor_id=1,
-                        items=[MovementItemInput(lot_id=lot_id, quantity_delta=-8)],
+                        items=[MovementItemInput(
+                lot_id=lot_id,
+                quantity_delta=-8,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
                     )
                 )
                 with results_lock:
@@ -907,7 +1229,14 @@ def test_concurrent_outflows_serialize_with_begin_immediate(db_path: Path) -> No
                         operation_key="op-conc-out-2",
                         movement_type=MovementType.INTERNAL_CONSUMPTION,
                         actor_id=2,
-                        items=[MovementItemInput(lot_id=lot_id, quantity_delta=-8)],
+                        items=[MovementItemInput(
+                lot_id=lot_id,
+                quantity_delta=-8,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
                     )
                 )
                 with results_lock:
@@ -991,7 +1320,14 @@ def test_concurrent_same_operation_key_creates_single_movement(db_path: Path) ->
             operation_key="op-conc-idem",
             movement_type=MovementType.RECEIPT,
             actor_id=1,
-            items=[MovementItemInput(lot_id=lot_id, quantity_delta=25)],
+            items=[MovementItemInput(
+                lot_id=lot_id,
+                quantity_delta=25,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
         )
 
         outcomes: list[int | Exception] = []
@@ -1071,7 +1407,14 @@ def test_raises_database_locked_error_when_lock_times_out(db_path: Path) -> None
                             operation_key="op-locked",
                             movement_type=MovementType.RECEIPT,
                             actor_id=1,
-                            items=[MovementItemInput(lot_id=lot_id, quantity_delta=5)],
+                            items=[MovementItemInput(
+                lot_id=lot_id,
+                quantity_delta=5,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
                         )
                     )
     finally:
@@ -1095,11 +1438,25 @@ def test_fc001_mutating_caller_items_list_during_persistence_does_not_affect_mov
             operation_key="op-fc001-seed",
             movement_type=MovementType.RECEIPT,
             actor_id=1,
-            items=[MovementItemInput(lot_id=lot_id, quantity_delta=10)],
+            items=[MovementItemInput(
+                lot_id=lot_id,
+                quantity_delta=10,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
         )
     )
 
-    mutable_items = [MovementItemInput(lot_id=lot_id, quantity_delta=-1)]
+    mutable_items = [MovementItemInput(
+                lot_id=lot_id,
+                quantity_delta=-1,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )]
     mutated = False
 
     def _mutate_items_after_header_insert(
@@ -1113,7 +1470,14 @@ def test_fc001_mutating_caller_items_list_during_persistence_does_not_affect_mov
         nonlocal mutated
         if not mutated and "INSERT INTO stock_movements" in statement:
             mutated = True
-            mutable_items[0] = MovementItemInput(lot_id=lot_id, quantity_delta=-20)
+            mutable_items[0] = MovementItemInput(
+                lot_id=lot_id,
+                quantity_delta=-20,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )
 
     event.listen(db_engine, "after_cursor_execute", _mutate_items_after_header_insert)
     try:
@@ -1150,7 +1514,14 @@ def test_fc002_unit_timezone_sao_paulo_date_boundary_without_today_mock(
             operation_key="op-fc002-seed",
             movement_type=MovementType.RECEIPT,
             actor_id=1,
-            items=[MovementItemInput(lot_id=lot_id, quantity_delta=10)],
+            items=[MovementItemInput(
+                lot_id=lot_id,
+                quantity_delta=10,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
         )
     )
 
@@ -1160,7 +1531,14 @@ def test_fc002_unit_timezone_sao_paulo_date_boundary_without_today_mock(
             operation_key="op-fc002-consume",
             movement_type=MovementType.INTERNAL_CONSUMPTION,
             actor_id=1,
-            items=[MovementItemInput(lot_id=lot_id, quantity_delta=-2)],
+            items=[MovementItemInput(
+                lot_id=lot_id,
+                quantity_delta=-2,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
         )
     )
     assert service_before_midnight.get_lot_balance(lot_id) == 8
@@ -1173,7 +1551,14 @@ def test_fc002_unit_timezone_sao_paulo_date_boundary_without_today_mock(
                 movement_type=MovementType.EXPIRY_DISPOSAL,
                 actor_id=1,
                 reason="Tentativa antes da meia-noite de São Paulo",
-                items=[MovementItemInput(lot_id=lot_id, quantity_delta=-1)],
+                items=[MovementItemInput(
+                lot_id=lot_id,
+                quantity_delta=-1,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
             )
         )
 
@@ -1190,7 +1575,14 @@ def test_fc002_unit_timezone_sao_paulo_date_boundary_without_today_mock(
                 operation_key="op-fc002-expired-consume",
                 movement_type=MovementType.INTERNAL_CONSUMPTION,
                 actor_id=1,
-                items=[MovementItemInput(lot_id=lot_id, quantity_delta=-1)],
+                items=[MovementItemInput(
+                lot_id=lot_id,
+                quantity_delta=-1,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
             )
         )
 
@@ -1200,7 +1592,14 @@ def test_fc002_unit_timezone_sao_paulo_date_boundary_without_today_mock(
             movement_type=MovementType.EXPIRY_DISPOSAL,
             actor_id=1,
             reason="Descarte após virada do dia em São Paulo",
-            items=[MovementItemInput(lot_id=lot_id, quantity_delta=-8)],
+            items=[MovementItemInput(
+                lot_id=lot_id,
+                quantity_delta=-8,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
         )
     )
     assert service_after_midnight.get_lot_balance(lot_id) == 0
@@ -1217,7 +1616,14 @@ def test_fc003_rejects_projected_balance_overflow_and_preserves_queryability(
             operation_key="op-fc003-max",
             movement_type=MovementType.RECEIPT,
             actor_id=1,
-            items=[MovementItemInput(lot_id=lot_id, quantity_delta=SQLITE_INT64_MAX)],
+            items=[MovementItemInput(
+                lot_id=lot_id,
+                quantity_delta=SQLITE_INT64_MAX,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
         )
     )
     assert service.get_lot_balance(lot_id) == SQLITE_INT64_MAX
@@ -1228,7 +1634,14 @@ def test_fc003_rejects_projected_balance_overflow_and_preserves_queryability(
                 operation_key="op-fc003-plus-1",
                 movement_type=MovementType.RECEIPT,
                 actor_id=1,
-                items=[MovementItemInput(lot_id=lot_id, quantity_delta=1)],
+                items=[MovementItemInput(
+                lot_id=lot_id,
+                quantity_delta=1,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
             )
         )
 
@@ -1257,7 +1670,14 @@ def test_fc003_rejects_out_of_range_sqlite_integers_and_min_int_delta(
                 operation_key="op-fc003-big-delta",
                 movement_type=MovementType.RECEIPT,
                 actor_id=1,
-                items=[MovementItemInput(lot_id=lot_id, quantity_delta=SQLITE_INT64_MAX + 1)],
+                items=[MovementItemInput(
+                lot_id=lot_id,
+                quantity_delta=SQLITE_INT64_MAX + 1,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
             )
         )
 
@@ -1267,7 +1687,14 @@ def test_fc003_rejects_out_of_range_sqlite_integers_and_min_int_delta(
                 operation_key="op-fc003-min-delta",
                 movement_type=MovementType.INTERNAL_CONSUMPTION,
                 actor_id=1,
-                items=[MovementItemInput(lot_id=lot_id, quantity_delta=SQLITE_INT64_MIN)],
+                items=[MovementItemInput(
+                lot_id=lot_id,
+                quantity_delta=SQLITE_INT64_MIN,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
             )
         )
 
@@ -1277,7 +1704,14 @@ def test_fc003_rejects_out_of_range_sqlite_integers_and_min_int_delta(
                 operation_key="op-fc003-big-actor",
                 movement_type=MovementType.RECEIPT,
                 actor_id=SQLITE_INT64_MAX + 1,
-                items=[MovementItemInput(lot_id=lot_id, quantity_delta=1)],
+                items=[MovementItemInput(
+                lot_id=lot_id,
+                quantity_delta=1,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
             )
         )
 
@@ -1303,7 +1737,14 @@ def test_fc003_python_aggregation_avoids_intermediate_overflow_and_blocks_revers
             operation_key="op-fc003-hist-1",
             movement_type=MovementType.RECEIPT,
             actor_id=1,
-            items=[MovementItemInput(lot_id=lot_id, quantity_delta=SQLITE_INT64_MAX)],
+            items=[MovementItemInput(
+                lot_id=lot_id,
+                quantity_delta=SQLITE_INT64_MAX,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
         )
     )
     out_id = service.register_movement(
@@ -1311,7 +1752,14 @@ def test_fc003_python_aggregation_avoids_intermediate_overflow_and_blocks_revers
             operation_key="op-fc003-hist-2",
             movement_type=MovementType.INTERNAL_CONSUMPTION,
             actor_id=1,
-            items=[MovementItemInput(lot_id=lot_id, quantity_delta=-100)],
+            items=[MovementItemInput(
+                lot_id=lot_id,
+                quantity_delta=-100,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
         )
     )
     service.register_movement(
@@ -1319,7 +1767,14 @@ def test_fc003_python_aggregation_avoids_intermediate_overflow_and_blocks_revers
             operation_key="op-fc003-hist-3",
             movement_type=MovementType.RECEIPT,
             actor_id=1,
-            items=[MovementItemInput(lot_id=lot_id, quantity_delta=100)],
+            items=[MovementItemInput(
+                lot_id=lot_id,
+                quantity_delta=100,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
         )
     )
 
@@ -1394,7 +1849,14 @@ def test_commit_failure_due_to_active_reader_rolls_back_and_allows_idempotent_re
             operation_key="op-commit-retry",
             movement_type=MovementType.RECEIPT,
             actor_id=1,
-            items=[MovementItemInput(lot_id=lot_id, quantity_delta=15)],
+            items=[MovementItemInput(
+                lot_id=lot_id,
+                quantity_delta=15,
+                expected_product_id=1,
+                expected_base_unit="comprimido",
+                expected_product_revision=0,
+                expected_lot_revision=0,
+            )],
         )
 
         # Hold a SHARED lock in an independent connection: BEGIN IMMEDIATE and INSERT
