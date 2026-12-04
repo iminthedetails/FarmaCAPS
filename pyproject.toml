@@ -9,6 +9,7 @@ description = "Software institucional de gestão de estoque de medicamentos e in
 requires-python = ">=3.12"
 dependencies = [
     "SQLAlchemy>=2.0,<2.1",
+    "tzdata",
 ]
 
 [project.optional-dependencies]

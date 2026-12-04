@@ -1,0 +1,4 @@
+# Importação assistida
+Fonte de referência: Validade medicações.xlsx. Uma aba, 58 registros em quatro categorias: medicações, pomadas, materiais e testes rápidos. Sem colunas próprias de quantidade e lote. Arquivo original não incluído no pacote.
+
+Ler em modo não destrutivo, preservar origem (aba/célula e hash), identificar nomes, categorias e datas com prévia; não inferir quantidade, concentração, lote, fabricante ou validade ausente. Não mesclar nomes parecidos sem conferência. Cores/formatação são pistas de revisão, não estado físico confirmado. Datas e classificações devem ser confirmadas. Registros pendentes não ficam disponíveis para consumo. Inventário inicial por produto, unidade e lote físico cria eventos de abertura autorizados. Detectar reimportação, não duplicar saldos; oferecer relatório de erros e teste com planilha sintética. A fonte original permanece fora do Git.
