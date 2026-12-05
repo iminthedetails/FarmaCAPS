@@ -7,7 +7,11 @@ Conventions and provisional rules (pending institutional homologation):
   ``expiry_date == today`` is still valid).
 - Consumption movements conservatively require a non-empty ``lot_code`` until
   an explicit institutional policy defines products exempt from lot tracking.
-- ``created_at`` timestamps are generated internally in UTC.
+- A single UTC instant is sampled per new ledger movement under the write lock;
+  it determines the default civil date and both movement and audit timestamps.
+- New ledger events cannot precede the greatest existing movement timestamp.
+  Equal instants are accepted; successful idempotent replays do not read the clock.
+- The optional civil-date override is a synthetic-test seam, not a production clock.
 - Authentication, role-based authorization, foreign key enforcement for
   ``actor_id``, and database-level immutability triggers are out of scope for
   this phase.
@@ -118,6 +122,10 @@ class AuditIntegrityError(StockServiceError):
     """Raised when the audit event for an existing movement is missing or inconsistent."""
 
 
+class StockClockError(InvalidMovementError):
+    """Raised when a new ledger event would violate UTC chronology."""
+
+
 class StaleCatalogError(StockServiceError):
     """Raised when lot or product catalog identity changed since the request was prepared."""
 
@@ -166,7 +174,7 @@ def _default_utc_now() -> datetime:
 
 def local_civil_date_from_utc(utc_now: datetime) -> date:
     """Convert a timezone-aware UTC datetime to the unit's civil date (America/Sao_Paulo)."""
-    if utc_now.tzinfo is None:
+    if utc_now.tzinfo is None or utc_now.utcoffset() is None:
         raise InvalidMovementError("Fonte de relógio UTC deve fornecer datetime com tzinfo.")
     return utc_now.astimezone(UNIT_TIMEZONE).date()
 
@@ -234,12 +242,8 @@ class StockService:
     ) -> None:
         self._engine = engine
         self._utc_now_provider = utc_now_provider
-        self._today_provider: Callable[[], date] = (
-            today_provider if today_provider is not None else self._default_unit_today
-        )
-
-    def _default_unit_today(self) -> date:
-        return local_civil_date_from_utc(self._current_utc_timestamp())
+        # Explicit civil-date overrides are retained for existing synthetic tests.
+        self._today_provider = today_provider
 
     @contextmanager
     def _immediate_write_session(self) -> Iterator[Session]:
@@ -260,9 +264,26 @@ class StockService:
 
     def _current_utc_timestamp(self) -> datetime:
         now = self._utc_now_provider()
-        if now.tzinfo is None:
-            raise InvalidMovementError("Fonte de relógio UTC deve fornecer datetime com tzinfo.")
+        if now.tzinfo is None or now.utcoffset() is None:
+            raise StockClockError("Fonte de relógio UTC deve fornecer datetime com tzinfo.")
         return now.astimezone(UTC)
+
+    def _assert_ledger_chronology(self, session: Session, recorded_at: datetime) -> None:
+        # SQLite stores our canonical UTC timestamps as sortable ISO datetime text.
+        # Check the maximum, not the last inserted ID: legacy rows may be out of order.
+        try:
+            latest = session.scalar(
+                select(StockMovement.created_at)
+                .order_by(StockMovement.created_at.desc())
+                .limit(1)
+            )
+            if latest is not None and recorded_at < self._normalize_utc(latest):
+                raise StockClockError(
+                    "Relógio anterior à última data registrada no estoque. "
+                    "Verifique a data e hora do computador antes de tentar novamente."
+                )
+        except (ValueError, TypeError, OverflowError) as exc:
+            raise StockClockError("Timestamp histórico inválido no estoque.") from exc
 
     def get_lot_balance(self, lot_id: int) -> int:
         """Return the physical balance of an existing lot from the movement ledger."""
@@ -362,7 +383,13 @@ class StockService:
         lot_ids = [item.lot_id for item in items_snapshot]
         lots_by_id = self._load_lots_with_products(session, lot_ids)
         balances_by_lot = self._load_lot_balances(session, lot_ids)
-        today = self._today_provider()
+        recorded_at = self._current_utc_timestamp()
+        self._assert_ledger_chronology(session, recorded_at)
+        today = (
+            self._today_provider()
+            if self._today_provider is not None
+            else local_civil_date_from_utc(recorded_at)
+        )
 
         for item in items_snapshot:
             lot = lots_by_id[item.lot_id]
@@ -391,7 +418,6 @@ class StockService:
                     f"Saldo projetado excede o limite inteiro do SQLite no lote {item.lot_id}."
                 )
 
-        recorded_at = self._current_utc_timestamp()
         movement = StockMovement(
             operation_key=request.operation_key,
             movement_type=movement_type.value,
@@ -501,6 +527,9 @@ class StockService:
                     )
 
             recorded_at = self._current_utc_timestamp()
+            if recorded_at < self._normalize_utc(original.created_at):
+                raise StockClockError("Estorno não pode anteceder a movimentação original.")
+            self._assert_ledger_chronology(session, recorded_at)
             reversal = StockMovement(
                 operation_key=request.operation_key,
                 movement_type=MovementType.REVERSAL.value,

@@ -233,9 +233,10 @@ def test_products_isolated_and_integer_totals_exceed_sqlite_limit(services):
     _, other = _lot(catalog, "other")
     for i, lot in enumerate((first, second)):
         _receipt(engine, lot, START, SQLITE_INT64_MAX, f"receipt-{i}")
+    _receipt(engine, other, START, 4, "other-receipt")
+    for i, lot in enumerate((first, second)):
         _movement(engine, lot, END, MovementType.INTERNAL_CONSUMPTION,
                   -SQLITE_INT64_MAX, f"out-{i}")
-    _receipt(engine, other, START, 4, "other-receipt")
     a, b = indicators.get_report(START, END).products
     assert a.consumption == 2 * SQLITE_INT64_MAX
     assert a.mean_recorded_consumption_per_day == Fraction(2 * SQLITE_INT64_MAX, 10)
