@@ -210,3 +210,29 @@ class SessionManager:
             except (SQLAlchemyError, ValueError, OverflowError):
                 self._current = None
                 raise SessionError(_DENIED) from None
+
+    @contextmanager
+    def _authorized_read(self, token: str) -> Iterator[tuple[Session, SessionIdentity]]:
+        """Trusted read boundary: identity and data share one read transaction.
+
+        No activity renewal. Close rolls back the read transaction; callers must
+        not commit, write, or start a second database transaction inside it.
+        """
+        with self._lock:
+            state = self._matching(token)
+            self._check_expiry(state, self._now())
+            try:
+                with Session(self._engine, autoflush=False) as session:
+                    session.connection()
+                    current = _identity(session, state.identity.user_id)
+                    if current != state.identity:
+                        self._current = None
+                        raise SessionError(_DENIED)
+                    self._check_expiry(state, self._now())
+                    if current.must_change_password:
+                        raise SessionError(_DENIED)
+                    yield session, current
+                    self._check_expiry(state, self._now())
+            except (SQLAlchemyError, ValueError, OverflowError):
+                self._current = None
+                raise SessionError(_DENIED) from None
