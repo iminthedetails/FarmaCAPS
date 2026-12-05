@@ -13,10 +13,11 @@ from farmacaps.infrastructure.database import SQLITE_BEGIN_IMMEDIATE_OPTION
 from farmacaps.infrastructure.models import SecurityEvent, User, UserRole, UserSecurityState
 from farmacaps.infrastructure.passwords import PasswordCredentials
 
-_REVISION = "0003_account_foundation"
+_REVISION = "0004_login_foundation"
 # Deliberately require a clean installation, not just an empty users table.
 _INSTALLATION_TABLES = (
-    "users", "user_security_state", "security_events", "products", "conversions", "lots",
+    "users", "user_security_state", "security_events", "login_events", "login_limits",
+    "products", "conversions", "lots",
     "stock_movements", "stock_movement_items", "audit_events", "inventory_sessions",
     "inventory_lines", "replenishment_requests", "replenishment_lines", "replenishment_receipts",
 )

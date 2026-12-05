@@ -901,3 +901,45 @@ class SecurityEvent(Base):
     )
     result: Mapped[str] = mapped_column(String(16), nullable=False)
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class LoginLimit(Base):
+    """Persisted login counter; scope zero is installation-wide."""
+
+    __tablename__ = "login_limits"
+    __table_args__ = (
+        CheckConstraint(
+            "typeof(scope_id) = 'integer' AND ((scope_id = 0 AND user_id IS NULL) "
+            "OR (scope_id > 0 AND user_id IS NOT NULL AND scope_id = user_id))",
+            name="scope_valid",
+        ),
+        CheckConstraint("typeof(failures) = 'integer' AND failures BETWEEN 0 AND 10",
+                        name="failures_valid"),
+        CheckConstraint("window_started_at <= last_seen_at", name="window_valid"),
+    )
+
+    scope_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    failures: Mapped[int] = mapped_column(Integer, nullable=False)
+    window_started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    blocked_until: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class LoginEvent(Base):
+    """Append-only credential verification outcomes, no submitted identity or secrets."""
+
+    __tablename__ = "login_events"
+    __table_args__ = (
+        CheckConstraint("result IN ('SUCCESS', 'DENIED')", name="result_valid"),
+        CheckConstraint("result != 'SUCCESS' OR target_user_id IS NOT NULL",
+                        name="success_target_required"),
+        Index("ix_login_events_occurred_at", "occurred_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    target_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), nullable=True
+    )
+    result: Mapped[str] = mapped_column(String(16), nullable=False)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

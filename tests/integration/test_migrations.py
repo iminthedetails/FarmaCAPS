@@ -13,7 +13,7 @@ from farmacaps.infrastructure.models import Base
 
 ROOT = Path(__file__).resolve().parents[2]
 REVISION = "0001_initial_schema"
-LATER_TABLES = {"user_security_state", "security_events"}
+LATER_TABLES = {"user_security_state", "security_events", "login_limits", "login_events"}
 
 
 def _config(path: Path | None) -> Config:
@@ -189,7 +189,7 @@ def test_account_head_matches_metadata_and_preserves_history_triggers(tmp_path: 
             after = dict(conn.exec_driver_sql(
                 "SELECT name, sql FROM sqlite_master WHERE type='trigger'"
             ).all())
-            assert len(after) == 62
+            assert len(after) == 65
             assert all(after[name] == sql for name, sql in before.items())
             assert conn.exec_driver_sql("PRAGMA integrity_check").scalar_one() == "ok"
             assert conn.exec_driver_sql("PRAGMA foreign_key_check").all() == []

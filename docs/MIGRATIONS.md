@@ -52,3 +52,7 @@ Os testes da revisão 0001 continuam direcionados explicitamente à revisão ini
 ## Revisão 0003_account_foundation
 
 Adiciona duas tabelas de segurança e nove triggers (62 no total), sem modificar as revisões anteriores. Recusa atualização quando `users` contém registros anteriores à autenticação; não inventa contas nem vincula atores históricos. Bancos com histórico operacional sem usuários podem ser migrados, mas não podem receber o bootstrap de instalação nova. Não executar downgrade. Ver `ACCOUNT_BOOTSTRAP.md` para o contrato e os limites. A comparação completa do esquema refletido e das definições das 53 triggers antigas é testada no novo head.
+
+## Revisão 0004_login_foundation
+
+Acrescenta `login_limits` e `login_events`, com FK para contas e três triggers append-only para eventos (65 triggers no total). Preserva as 62 definições anteriores e contas já provisionadas na 0003. Não cria conta, sessão ou credencial padrão. O bootstrap passa a exigir a revisão 0004 e banco de aplicação vazio. Downgrade recusado. Ver `AUTHENTICATION.md` para política de janela, limitação e fronteira de confiança.
