@@ -312,50 +312,54 @@ class ReplenishmentService:
             raise InvalidReplenishmentError("product_id deve ser um inteiro positivo válido.")
         try:
             with Session(self._engine) as session, session.begin():
-                product = session.get(Product, product_id)
-                if product is None:
-                    raise ReplenishmentProductNotFoundError(f"Produto {product_id} não encontrado.")
-
-                lines = session.scalars(
-                    select(ReplenishmentLine)
-                    .join(
-                        ReplenishmentRequest,
-                        ReplenishmentLine.request_id == ReplenishmentRequest.id,
-                    )
-                    .options(selectinload(ReplenishmentLine.receipts))
-                    .where(
-                        ReplenishmentLine.product_id == product_id,
-                        ReplenishmentRequest.status == ReplenishmentStatus.FORWARDED.value,
-                    )
-                ).all()
-
-                total_pending = 0
-                for line in lines:
-                    if (
-                        line.expected_base_unit != product.base_unit
-                        or line.expected_product_revision != product.identity_revision
-                    ):
-                        raise StaleReplenishmentCatalogError(
-                            f"Cadastro do produto {product_id} incompatível com a linha "
-                            f"{line.id}: esperado=(unidade='{line.expected_base_unit}', "
-                            f"rev={line.expected_product_revision}), "
-                            f"atual=(unidade='{product.base_unit}', "
-                            f"rev={product.identity_revision})."
-                        )
-                    line_snap = self._build_line_snapshot(
-                        session=session,
-                        line=line,
-                        persisted_status=ReplenishmentStatus.FORWARDED,
-                    )
-                    total_pending += line_snap.pending_quantity
-
-                return total_pending
+                return self._get_pending_quantity_in_session(session, product_id)
         except OperationalError as exc:
             if _is_database_locked_error(exc):
                 raise ReplenishmentDatabaseLockedError(
                     "Banco temporariamente indisponível por bloqueio."
                 ) from exc
             raise
+
+    def _get_pending_quantity_in_session(self, session: Session, product_id: int) -> int:
+        """Reuse verified net receipt accounting in a caller-owned transaction."""
+        product = session.get(Product, product_id)
+        if product is None:
+            raise ReplenishmentProductNotFoundError(f"Produto {product_id} não encontrado.")
+
+        lines = session.scalars(
+            select(ReplenishmentLine)
+            .join(
+                ReplenishmentRequest,
+                ReplenishmentLine.request_id == ReplenishmentRequest.id,
+            )
+            .options(selectinload(ReplenishmentLine.receipts))
+            .where(
+                ReplenishmentLine.product_id == product_id,
+                ReplenishmentRequest.status == ReplenishmentStatus.FORWARDED.value,
+            )
+        ).all()
+
+        total_pending = 0
+        for line in lines:
+            if (
+                line.expected_base_unit != product.base_unit
+                or line.expected_product_revision != product.identity_revision
+            ):
+                raise StaleReplenishmentCatalogError(
+                    f"Cadastro do produto {product_id} incompatível com a linha "
+                    f"{line.id}: esperado=(unidade='{line.expected_base_unit}', "
+                    f"rev={line.expected_product_revision}), "
+                    f"atual=(unidade='{product.base_unit}', "
+                    f"rev={product.identity_revision})."
+                )
+            line_snap = self._build_line_snapshot(
+                session=session,
+                line=line,
+                persisted_status=ReplenishmentStatus.FORWARDED,
+            )
+            total_pending += line_snap.pending_quantity
+
+        return total_pending
 
     def create_request(
         self, request: CreateReplenishmentRequest

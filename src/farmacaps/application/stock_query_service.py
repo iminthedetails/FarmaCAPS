@@ -235,9 +235,13 @@ class StockQueryService:
     def list_product_stock(self) -> tuple[ProductStockSnapshot, ...]:
         """Include inactive products and products/lots with zero or no stock."""
         with self._read() as session:
-            today = self._today()
-            products = session.scalars(
-                select(Product).options(selectinload(Product.lots)).order_by(Product.id)
-            ).all()
-            balances = self._balances(session)
-            return tuple(self._product(product, balances, today) for product in products)
+            return self._list_product_stock_in_session(session)
+
+    def _list_product_stock_in_session(self, session: Session) -> tuple[ProductStockSnapshot, ...]:
+        """Compose read services inside the caller-owned transaction."""
+        today = self._today()
+        products = session.scalars(
+            select(Product).options(selectinload(Product.lots)).order_by(Product.id)
+        ).all()
+        balances = self._balances(session)
+        return tuple(self._product(product, balances, today) for product in products)
