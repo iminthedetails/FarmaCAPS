@@ -251,7 +251,7 @@ def test_upgrade_preserves_existing_bootstrap_and_all_guards(tmp_path):
             after = dict(conn.exec_driver_sql(
                 "SELECT name,sql FROM sqlite_master WHERE type='trigger'"
             ).all())
-            assert len(after) == 65
+            assert len(after) == 68
             assert all(after[name] == sql for name, sql in before.items())
             assert conn.exec_driver_sql("SELECT count(*) FROM security_events").scalar_one() == 1
             assert conn.exec_driver_sql("PRAGMA foreign_key_check").all() == []

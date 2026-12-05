@@ -3,7 +3,8 @@
 import re
 import secrets
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
 from threading import RLock
@@ -13,6 +14,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from farmacaps.application.authentication import AuthenticationError, AuthenticationService
+from farmacaps.infrastructure.database import SQLITE_BEGIN_IMMEDIATE_OPTION
 from farmacaps.infrastructure.models import User, UserRole, UserSecurityState
 
 _SECOND = 1_000_000_000
@@ -170,3 +172,41 @@ class SessionManager:
         """Trusted lifecycle hook (including Windows lock/suspend, to be wired later)."""
         with self._lock:
             self._current = None
+
+    @contextmanager
+    def _authorized_write(self, token: str, *, recent: bool = True,
+                          allow_password_change: bool = False
+                          ) -> Iterator[tuple[Session, SessionIdentity]]:
+        """Trusted use-case boundary: session lock, then SQLite write lock.
+
+        The caller must check the specific permission before any effects.
+        Do not perform KDFs or open another database transaction inside it.
+        """
+        with self._lock:
+            state = self._matching(token)
+            self._check_expiry(state, self._now())
+            try:
+                with self._engine.connect().execution_options(
+                    **{SQLITE_BEGIN_IMMEDIATE_OPTION: True}
+                ) as connection, Session(connection, autoflush=False) as session, session.begin():
+                    session.connection()
+                    current = _identity(session, state.identity.user_id)
+                    if current != state.identity:
+                        self._current = None
+                        raise SessionError(_DENIED)
+                    now = self._now()
+                    self._check_expiry(state, now)
+                    if current.must_change_password and not allow_password_change:
+                        raise SessionError(_DENIED)
+                    if recent and now - state.issued_at >= _RECENT:
+                        raise SessionError(_DENIED)
+                    yield session, current
+                    session.flush()
+                    self._check_expiry(state, self._now())
+                    if recent and self._last_clock is not None and (
+                        self._last_clock - state.issued_at >= _RECENT
+                    ):
+                        raise SessionError(_DENIED)
+            except (SQLAlchemyError, ValueError, OverflowError):
+                self._current = None
+                raise SessionError(_DENIED) from None

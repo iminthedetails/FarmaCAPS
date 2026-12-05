@@ -19,7 +19,7 @@ from farmacaps.infrastructure.passwords import PasswordCredentials, PasswordPoli
 
 ROOT = Path(__file__).resolve().parents[2]
 PASSWORD = "synthetic passphrase for tests"
-HEAD = "0004_login_foundation"
+HEAD = "0005_account_administration"
 NOW = datetime(2026, 12, 5, 10, tzinfo=timezone(timedelta(hours=-3)))
 
 

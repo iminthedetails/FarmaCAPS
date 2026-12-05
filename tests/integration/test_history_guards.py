@@ -43,7 +43,7 @@ from farmacaps.infrastructure.models import ExpiryStatus, MovementType
 ROOT = Path(__file__).resolve().parents[2]
 NOW = datetime(2026, 12, 3, 21, tzinfo=UTC)
 INITIAL = "0001_initial_schema"
-HEAD = "0004_login_foundation"
+HEAD = "0005_account_administration"
 
 
 def _config(path: Path) -> Config:

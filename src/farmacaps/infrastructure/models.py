@@ -943,3 +943,37 @@ class LoginEvent(Base):
     )
     result: Mapped[str] = mapped_column(String(16), nullable=False)
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class AccountEvent(Base):
+    """Append-only successful account administration events, without credentials."""
+
+    __tablename__ = "account_events"
+    __table_args__ = (
+        CheckConstraint(
+            "event_type IN ('ACCOUNT_CREATED', 'ROLE_CHANGED', 'ACCOUNT_ACTIVATED', "
+            "'ACCOUNT_DEACTIVATED', 'PASSWORD_RESET', 'PASSWORD_CHANGED')",
+            name="event_type_valid",
+        ),
+        CheckConstraint(
+            "(event_type = 'PASSWORD_CHANGED' AND actor_id = target_user_id) OR "
+            "(event_type != 'PASSWORD_CHANGED' AND actor_id != target_user_id)",
+            name="actor_target_valid",
+        ),
+        CheckConstraint("role_after IN ('TECHNICAL_ADMIN', 'NURSING_COORDINATOR', "
+                        "'NURSING_TECHNICIAN', 'READ_ONLY')", name="role_valid"),
+        CheckConstraint("typeof(active_after) = 'integer' AND active_after IN (0, 1)",
+                        name="active_valid"),
+        CheckConstraint("typeof(revision_after) = 'integer' AND revision_after >= 0",
+                        name="revision_valid"),
+        Index("ix_account_events_occurred_at", "occurred_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    event_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    actor_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    target_user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    role_after: Mapped[str] = mapped_column(String(32), nullable=False)
+    active_after: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    revision_after: Mapped[int] = mapped_column(Integer, nullable=False)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

@@ -56,3 +56,7 @@ Adiciona duas tabelas de segurança e nove triggers (62 no total), sem modificar
 ## Revisão 0004_login_foundation
 
 Acrescenta `login_limits` e `login_events`, com FK para contas e três triggers append-only para eventos (65 triggers no total). Preserva as 62 definições anteriores e contas já provisionadas na 0003. Não cria conta, sessão ou credencial padrão. O bootstrap passa a exigir a revisão 0004 e banco de aplicação vazio. Downgrade recusado. Ver `AUTHENTICATION.md` para política de janela, limitação e fronteira de confiança.
+
+## Revisão 0005_account_administration
+
+Acrescenta `account_events` com três triggers append-only (68 no total), sem alterar tabelas existentes ou revisões anteriores. Bootstrap exige 0005 e ausência de registros em todas as 17 tabelas de aplicação. Contas já provisionadas e eventos anteriores são preservados; não há criação automática de contas. Downgrade recusado. Ver `ACCOUNT_ADMINISTRATION.md`. A paridade do esquema e a preservação de triggers devem ser verificadas no head; `alembic check` isoladamente não verifica triggers.
