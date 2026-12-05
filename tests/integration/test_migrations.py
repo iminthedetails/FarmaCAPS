@@ -13,6 +13,7 @@ from farmacaps.infrastructure.models import Base
 
 ROOT = Path(__file__).resolve().parents[2]
 REVISION = "0001_initial_schema"
+LATER_TABLES = {"user_security_state", "security_events"}
 
 
 def _config(path: Path | None) -> Config:
@@ -57,8 +58,11 @@ def test_initial_migration_matches_metadata(tmp_path: Path) -> None:
     reference_engine = create_database_engine(reference)
     try:
         Base.metadata.create_all(reference_engine)
-        assert set(inspect(engine).get_table_names()) == set(Base.metadata.tables) | {"alembic_version"}
-        assert _schema(engine) == _schema(reference_engine)
+        assert set(inspect(engine).get_table_names()) == (set(Base.metadata.tables) - LATER_TABLES) | {"alembic_version"}
+        assert _schema(engine) == {
+            name: schema for name, schema in _schema(reference_engine).items()
+            if name not in LATER_TABLES
+        }
         with engine.connect() as conn:
             assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == REVISION
             assert conn.execute(text("SELECT COUNT(*) FROM users")).scalar_one() == 0
@@ -138,7 +142,7 @@ def test_initial_migration_rolls_back_ddl_and_version_on_failure(tmp_path: Path)
     try:
         assert inspect(engine).get_table_names() == []
         command.upgrade(_config(path), REVISION)
-        assert set(inspect(engine).get_table_names()) == set(Base.metadata.tables) | {"alembic_version"}
+        assert set(inspect(engine).get_table_names()) == (set(Base.metadata.tables) - LATER_TABLES) | {"alembic_version"}
     finally:
         engine.dispose()
 
@@ -163,3 +167,32 @@ def test_migrated_database_enforces_foreign_keys_and_checks(tmp_path: Path) -> N
             assert conn.exec_driver_sql("SELECT count(*) FROM conversions").scalar_one() == 0
     finally:
         engine.dispose()
+
+
+def test_account_head_matches_metadata_and_preserves_history_triggers(tmp_path: Path) -> None:
+    path = tmp_path / "head.sqlite3"
+    config = _config(path)
+    command.upgrade(config, "0002_history_guards")
+    engine = create_database_engine(path)
+    reference = create_database_engine(tmp_path / "reference_head.sqlite3")
+    try:
+        with engine.connect() as conn:
+            before = dict(conn.exec_driver_sql(
+                "SELECT name, sql FROM sqlite_master WHERE type='trigger'"
+            ).all())
+        assert len(before) == 53
+        command.upgrade(config, "head")
+        command.check(config)
+        Base.metadata.create_all(reference)
+        assert _schema(engine) == _schema(reference)
+        with engine.connect() as conn:
+            after = dict(conn.exec_driver_sql(
+                "SELECT name, sql FROM sqlite_master WHERE type='trigger'"
+            ).all())
+            assert len(after) == 62
+            assert all(after[name] == sql for name, sql in before.items())
+            assert conn.exec_driver_sql("PRAGMA integrity_check").scalar_one() == "ok"
+            assert conn.exec_driver_sql("PRAGMA foreign_key_check").all() == []
+    finally:
+        engine.dispose()
+        reference.dispose()

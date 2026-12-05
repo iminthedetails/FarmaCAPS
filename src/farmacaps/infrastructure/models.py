@@ -857,3 +857,47 @@ class ReplenishmentReceipt(Base):
 
 
 
+
+class UserSecurityState(Base):
+    """Credential revision and mandatory change flag, separate from account identity."""
+
+    __tablename__ = "user_security_state"
+    __table_args__ = (
+        CheckConstraint(
+            "typeof(credential_revision) = 'integer' AND credential_revision >= 0",
+            name="credential_revision_valid",
+        ),
+        CheckConstraint(
+            "typeof(must_change_password) = 'integer' AND must_change_password IN (0, 1)",
+            name="must_change_password_valid",
+        ),
+    )
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), primary_key=True, autoincrement=False
+    )
+    credential_revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    must_change_password: Mapped[bool] = mapped_column(Boolean, nullable=False)
+
+
+class SecurityEvent(Base):
+    """Separate security audit; initially only successful explicit bootstrap."""
+
+    __tablename__ = "security_events"
+    __table_args__ = (
+        CheckConstraint("event_type = 'ADMIN_BOOTSTRAPPED'", name="event_type_valid"),
+        CheckConstraint("actor_id IS NULL", name="bootstrap_actor_absent"),
+        CheckConstraint("result = 'SUCCESS'", name="result_valid"),
+        Index("ix_security_events_occurred_at", "occurred_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    event_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    actor_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), nullable=True
+    )
+    target_user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    result: Mapped[str] = mapped_column(String(16), nullable=False)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
