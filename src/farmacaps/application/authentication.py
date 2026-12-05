@@ -42,6 +42,7 @@ class VerifiedCredentials:
     credential_revision: int
     must_change_password: bool
     verified_at: datetime
+    role: UserRole
 
 
 @dataclass(frozen=True, slots=True)
@@ -158,7 +159,8 @@ class AuthenticationService:
                             raise AuthenticationError(_GENERIC)
                         user.password_hash = replacement
                     result = VerifiedCredentials(current.id, current.revision,
-                                                 bool(current.must_change), final_now)
+                                                 bool(current.must_change), final_now,
+                                                 UserRole(current.role))
                 _record_limit(session, 0, final_now, success)
                 if current is not None:
                     _record_limit(session, current.id, final_now, success)
